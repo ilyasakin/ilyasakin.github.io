@@ -1,36 +1,19 @@
+import { author, origin } from "../utils/seo";
 import { ReactNode } from "react";
 import "../styles/globals.css";
-import { JetBrains_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { Metadata } from "next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { ViewTransitions } from "next-view-transitions";
 
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"] });
+const geist = Geist({ subsets: ["latin", "latin-ext"] });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: {
-    template: "%s | İlyas Akın",
-    default: "İlyas Akın - Software Architect",
-  },
-  description:
-    "Software architect crafting code at Kuika Software. Blog posts about web development, software engineering, and technology.",
-  keywords: [
-    "web development",
-    "software architect",
-    "software engineering",
-    "React",
-    "Node.js",
-    "TypeScript",
-    "blog",
-  ],
-  authors: [{ name: "İlyas Akın" }],
-  creator: "İlyas Akın",
+  metadataBase: new URL(origin),
+  authors: [{ name: author, url: origin + "/" }],
+  creator: author,
   robots: {
-    index: true,
-    follow: true,
     googleBot: {
-      index: true,
-      follow: true,
       "max-video-preview": -1,
       "max-image-preview": "large",
       "max-snippet": -1,
@@ -40,13 +23,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <ViewTransitions>
-      <html lang="en" className={jetbrainsMono.className}>
-        <body>
-          {children}
-          <SpeedInsights />
-        </body>
-      </html>
-    </ViewTransitions>
+    <html lang="en" className={`${geist.className} ${mono.variable}`}>
+      <body>
+        {children}
+        <SpeedInsights />
+      </body>
+    </html>
   );
 }

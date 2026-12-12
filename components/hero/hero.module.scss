@@ -1,18 +1,18 @@
 .hero__container {
-  padding: clamp(3rem, 6vw, 6rem);
+  padding: clamp(3rem, 6vw, 6rem) 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   flex: 1;
-  gap: clamp(1.5rem, 3vw, 2.5rem);
+  gap: clamp(1rem, 1.8vw, 1.5rem);
 
   @media (max-width: 1024px) {
-    padding: 3rem;
+    padding: 3rem 0;
   }
   
   @media (max-width: 768px) {
-    padding: 2rem;
+    padding: 3rem 0;
   }
 
   & > *:not(:last-child) {
@@ -21,28 +21,52 @@
 }
 
 .hero__title {
-  font-weight: 700;
-  font-size: clamp(2rem, 4vw, 3rem);
-  line-height: 1.2;
+  font-weight: 620;
+  font-size: clamp(1.5rem, 8.55vw, 4.25rem);
+  line-height: 1.09;
   color: #ffffff;
   margin-top: 0;
   text-align: center;
-  letter-spacing: -0.02em;
-  max-width: 800px;
+  letter-spacing: -0.05em;
+  max-width: 100%;
   text-wrap: balance;
   opacity: 0;
   transform: translateY(8px);
-  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s forwards;
+  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.05s forwards;
+}
 
-  @media (max-width: 1024px) {
-    font-size: 28px;
-    line-height: 34px;
+// Translucent highlights let the moving field tint the letters.
+.name {
+  background: radial-gradient(ellipse at 30% 75%, #b9d9fbe6, transparent 38%),
+    radial-gradient(ellipse at 70% 30%, #e6f5ffe6, transparent 36%),
+    linear-gradient(120deg, #d5e6f8de, #fff, #bccbdede);
+  background-size: 200% 180%;
+  background-position: 50% 50%;
+  background-clip: text;
+  color: transparent;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: reflection 12s ease-in-out infinite alternate;
   }
 }
 
+@keyframes reflection {
+  from { background-position: 10% 25%; }
+  to { background-position: 90% 75%; }
+}
+
+.role {
+  display: block;
+  color: rgb(255 255 255 / 78%);
+}
+
+@media (forced-colors: active) {
+  .name { color: CanvasText; }
+}
+
 .hero__subtitle {
-  font-weight: 500;
-  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 450;
+  font-size: clamp(1rem, 2vw, 1.25rem);
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.85);
   margin-top: 0;
@@ -50,12 +74,9 @@
   max-width: 600px;
   opacity: 0;
   transform: translateY(8px);
-  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.32s forwards;
+  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s forwards;
 
-  @media (max-width: 1024px) {
-    font-size: 22px;
-    line-height: 26px;
-  }
+  text-wrap: balance;
 }
 
 .hero__caret {
@@ -87,25 +108,25 @@
     transform: none;
     animation: none;
   }
-  // .hero__caret intentionally keeps blinking — it's a UI indicator, not scenery motion.
+  .hero__caret { animation: none; }
 }
 
 .hero__links {
   color: #ffffff;
   display: flex;
   justify-content: center;
-  padding: 0.5rem;
+  padding: 1rem 0 0;
   flex-wrap: wrap;
-  gap: 5mm;
+  gap: 1.75rem;
   opacity: 0;
   transform: translateY(8px);
-  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.5s forwards;
+  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s forwards;
 
   .hero__link {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 5mm;
+    gap: 0.9rem;
     cursor: pointer;
     color: rgba(255, 255, 255, 0.9);
     transition: color 0.2s ease;
@@ -123,15 +144,16 @@
 
   .hero__link_text {
     writing-mode: vertical-rl;
+    font-family: var(--font-mono), monospace;
     pointer-events: none;
     font-size: 0.78rem;
     letter-spacing: 0.18em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(255, 255, 255, 0.7);
     transition: color 0.2s ease;
   }
 
-  .hero__link:hover .hero__link_text {
+  .hero__link:is(:hover, :focus-visible) .hero__link_text {
     color: rgba(255, 255, 255, 0.95);
   }
 
@@ -142,11 +164,18 @@
   @media (max-width: 768px) {
     flex-direction: column;
     align-items: flex-start;
+    gap: 0.85rem;
 
     .hero__link {
       flex-direction: row;
       align-items: center;
-      gap: 2.5mm;
+      gap: 1rem;
+      min-height: 44px;
+
+      svg {
+        width: 30px;
+        height: 30px;
+      }
     }
 
     .hero__link_text {
@@ -217,7 +246,7 @@
 }
 
 .tooltip__text {
-  font-weight: 500;
+  font-weight: 450;
   font-size: 13px;
   line-height: 1.45;
   letter-spacing: 0.01em;

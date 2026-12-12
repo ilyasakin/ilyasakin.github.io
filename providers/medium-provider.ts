@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import Parser from "rss-parser";
 import { Window } from "happy-dom";
 import { IBlogPost, BlogPostProvider } from "../types/blog";
@@ -7,19 +8,23 @@ export class MediumProvider implements BlogPostProvider {
   private readonly MAX_RETRIES = 3;
   private readonly INITIAL_RETRY_DELAY = 1000;
 
-  async getPosts(): Promise<IBlogPost[]> {
+  getPosts = unstable_cache(() => this.fetchPosts(), ["medium-posts-v2"], {
+    revalidate: 86400,
+  });
+
+  private async fetchPosts(): Promise<IBlogPost[]> {
     let lastError: Error | null = null;
-    
+
     for (let attempt = 0; attempt < this.MAX_RETRIES; attempt++) {
       try {
-        const response = await fetch('https://medium.com/feed/@ilyasakin', {
-          next: { revalidate: 86400 }, // Cache for 24 hours
+        const response = await fetch("https://medium.com/feed/@ilyasakin", {
+          cache: "no-store", // The parsed feed is cached by getPosts.
         });
-        
+
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
-        
+
         const xmlText = await response.text();
         const parser = new Parser();
         const feed = await parser.parseString(xmlText);
@@ -27,14 +32,16 @@ export class MediumProvider implements BlogPostProvider {
         return feed.items.map(this.transformPost);
       } catch (err) {
         lastError = err as Error;
-        
-        if (err instanceof Error && err.message.includes('429')) {
+
+        if (err instanceof Error && err.message.includes("429")) {
           const delay = this.INITIAL_RETRY_DELAY * Math.pow(2, attempt);
-          console.log(`Received 429, retrying in ${delay}ms (attempt ${attempt + 1}/${this.MAX_RETRIES})`);
-          await new Promise(resolve => setTimeout(resolve, delay));
+          console.log(
+            `Received 429, retrying in ${delay}ms (attempt ${attempt + 1}/${this.MAX_RETRIES})`,
+          );
+          await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
-        
+
         console.error("Failed to fetch Medium feed:", err);
         throw err;
       }
@@ -45,7 +52,7 @@ export class MediumProvider implements BlogPostProvider {
 
   async getPost(slug: string): Promise<IBlogPost | null> {
     const posts = await this.getPosts();
-    return posts.find(post => toKebabCase(post.title) === slug) || null;
+    return posts.find((post) => post.slug === slug) || null;
   }
 
   private transformPost(item: any): IBlogPost {
@@ -69,7 +76,12 @@ export class MediumProvider implements BlogPostProvider {
     document.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach((header) => {
       header.remove();
     });
-    const textContent = document.body.textContent || "";
+    const textContent = Array.from(document.querySelectorAll("p"), (p) =>
+      p.textContent.trim(),
+    )
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
 
     return {
       title: item.title || "",
@@ -77,11 +89,14 @@ export class MediumProvider implements BlogPostProvider {
       link: item.link || "",
       pubDate: item.pubDate || "",
       content: originalInnerHTML,
-      preview: textContent.slice(0, 200).trim() + "...",
+      preview:
+        textContent.length > 200
+          ? textContent.slice(0, 200).replace(/\s+\S*$/, "") + "…"
+          : textContent,
       thumbnail: item["content:encoded"]?.match(
         /<img[^>]*src="([^"]*)"[^>]*>/,
       )?.[1],
-      source: 'medium'
+      source: "medium",
     };
   }
-} 
+}

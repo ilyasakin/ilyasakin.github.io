@@ -4,28 +4,25 @@
 
 ## Development
 
-Use Node.js 24 LTS and Bun 1.4.2 (the package manager for `bun.lock`).
-Clone with `git clone --recurse-submodules`, or run
-`git submodule update --init --recursive` after cloning: the BPMN demos depend
-on the pinned source in `vendor/bpmn-xyflow`.
+Use Node.js 24 LTS and Bun 1.4.5 (the package manager for `bun.lock`).
 
 - `bun install --frozen-lockfile --ignore-scripts` installs the locked dependencies
 - `bun run dev` starts the development server
 - `bun run lint` runs ESLint directly (Next.js 16 removed `next lint`)
 - `bun run typecheck` generates route types and checks with native TypeScript 7
 - `bun run build` creates the production build
-- `bun run check` runs lint, type checking, and production build in order
+- `bun run check:seo` verifies metadata, structured data, and sitemap links in the production build
+- `bun run check` runs lint, type checking, the production build, and SEO checks
 
-The lint setup uses ESLint 9 because the React plugin and Next's bundled Babel
-parser are not compatible with ESLint 10. TypeScript is installed side-by-side
+TypeScript is installed side-by-side
 using Microsoft's [official compatibility pattern](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/):
 `@typescript/native` provides the TypeScript 7 `tsc` executable, while `typescript`
-provides the TypeScript 6 API required by ESLint. Next 16.3's built-in type check
+provides the TypeScript 6 API required by ESLint. Next 16.5's built-in type check
 uses that API because its CLI path assumes `typescript/bin/tsc`; the separate
 `typecheck` step still validates the project with TypeScript 7.
 
 The build fetches the Google font and Medium feed, so CI needs outbound access
-to those services. Vendored BPMN source is excluded from this site's lint scope.
+to those services.
 
 ## LICENSE
 

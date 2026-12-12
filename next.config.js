@@ -4,7 +4,6 @@ const nextConfig = {
   // Next 16.3 expects typescript/bin/tsc, but the API bridge exposes tsc6.
   // Use the TS6 API here; the separate typecheck script gates on native TS7.
   experimental: { useTypeScriptCli: false },
-  transpilePackages: ['bpmn-xyflow'],
   images: {
     remotePatterns: [
       {

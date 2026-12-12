@@ -1,8 +1,14 @@
+import { Suspense } from "react";
+import { unstable_cache } from "next/cache";
 import styles from "./blog-post.module.scss";
-import { formatDistanceToNow } from "date-fns";
+import { dateFormat } from "../../../utils/blog-date";
 import ReactMarkdown from "react-markdown";
 import BackButton from "../../../components/back-button/back-button";
-import parse, { HTMLReactParserOptions, DOMNode, Element } from "html-react-parser";
+import parse, {
+  HTMLReactParserOptions,
+  DOMNode,
+  Element,
+} from "html-react-parser";
 import Image from "next/image";
 import { sanitize } from "isomorphic-dompurify";
 import { getPlaiceholder } from "plaiceholder";
@@ -29,56 +35,68 @@ async function getImageMeta(src: string): Promise<ImageMeta | null> {
   }
 }
 
-// Extract image URLs from both HTML <img> and Markdown ![alt](url) syntax.
-// Regex is enough for both — no JSDOM needed, faster build, more tolerant of malformed HTML.
-function extractImageUrls(content: string): string[] {
-  const urls = new Set<string>();
-  for (const m of content.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)) {
-    urls.add(m[1]);
-  }
-  for (const m of content.matchAll(/!\[[^\]]*\]\(([^\s)]+)/g)) {
-    urls.add(m[1]);
-  }
-  return Array.from(urls);
+const cachedImageMeta = unstable_cache(getImageMeta, ["article-image-v1"], {
+  revalidate: 86400,
+});
+
+interface ArticleImageProps {
+  src: string;
+  alt: string;
+  width?: string;
+  height?: string;
+  className?: string;
+  eager: boolean;
 }
 
-export default async function BlogPost({ post }: Props) {
-  const isLocalPost = post.source === "local";
-
-  const placeholders = new Map<string, ImageMeta>();
-  await Promise.all(
-    extractImageUrls(post.content).map(async (url) => {
-      const meta = await getImageMeta(url);
-      if (meta) placeholders.set(url, meta);
-    }),
+async function ArticleImage({
+  src,
+  alt,
+  width,
+  height,
+  className,
+  eager,
+}: ArticleImageProps) {
+  const meta = await cachedImageMeta(src);
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      width={meta?.width ?? (Number(width) || 1024)}
+      height={meta?.height ?? (Number(height) || 576)}
+      className={className}
+      loading={eager ? "eager" : "lazy"}
+      placeholder={meta?.base64 ? "blur" : "empty"}
+      blurDataURL={meta?.base64}
+      sizes="(max-width: 768px) 90vw, 688px"
+    />
   );
+}
 
+export default function BlogPost({ post }: Props) {
+  const isLocalPost = post.source === "local";
+  const firstImage = post.content.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1];
+
+  // Stream text immediately, even when a remote image is slow.
   const renderImage = (
     src: string,
     alt: string,
-    attribW?: string,
-    attribH?: string,
+    width?: string,
+    height?: string,
     className?: string,
-  ) => {
-    const meta = placeholders.get(src);
-    const w = parseInt(attribW || "", 10);
-    const h = parseInt(attribH || "", 10);
-    const width = Number.isFinite(w) && w > 0 ? w : meta?.width ?? 1200;
-    const height = Number.isFinite(h) && h > 0 ? h : meta?.height ?? 800;
-
-    return (
-      <Image
+  ) => (
+    <Suspense
+      fallback={<span aria-hidden="true" className={styles.imagePlaceholder} />}
+    >
+      <ArticleImage
         src={src}
         alt={alt}
         width={width}
         height={height}
         className={className}
-        placeholder={meta?.base64 ? "blur" : "empty"}
-        blurDataURL={meta?.base64}
-        sizes="(max-width: 800px) 100vw, 800px"
+        eager={src === firstImage}
       />
-    );
-  };
+    </Suspense>
+  );
 
   // NOTE: `instanceof Element` is unreliable here — html-react-parser re-exports
   // the class from `domhandler`, and ESM/CJS class duplication can break identity.
@@ -98,10 +116,10 @@ export default async function BlogPost({ post }: Props) {
   };
 
   const sanitizedContent = sanitize(post.content, {
-    USE_PROFILES: { html: true },
     ALLOWED_TAGS: [
       "p",
       "br",
+      "hr",
       "b",
       "i",
       "em",
@@ -132,43 +150,29 @@ export default async function BlogPost({ post }: Props) {
         <BackButton />
       </nav>
 
-      <article
-        className={styles.article}
-        itemScope
-        itemType="http://schema.org/BlogPosting"
-      >
+      <article className={styles.article}>
         <header>
-          <h1
-            itemProp="headline"
-            style={{ viewTransitionName: `blog-title-${post.slug}` }}
-          >
-            {post.title}
-          </h1>
           <div className={styles.meta}>
-            <time
-              itemProp="datePublished"
-              suppressHydrationWarning
-              dateTime={post.pubDate}
-            >
-              {formatDistanceToNow(new Date(post.pubDate), { addSuffix: true })}
+            <time dateTime={new Date(post.pubDate).toISOString()}>
+              {dateFormat.format(new Date(post.pubDate))}
             </time>
-            <span aria-hidden="true">·</span>
+            {!isLocalPost && <span aria-hidden="true">·</span>}
             {post.source === "medium" && (
               <a
                 href={post.link}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.mediumLink}
-                itemProp="url"
               >
-                Read on Medium
+                Read on Medium ↗
               </a>
             )}
           </div>
+          <h1>{post.title}</h1>
         </header>
 
         {isLocalPost ? (
-          <div className={styles.content} itemProp="articleBody">
+          <div className={styles.content}>
             <ReactMarkdown
               components={{
                 img: ({ src, alt }) => {
@@ -181,7 +185,7 @@ export default async function BlogPost({ post }: Props) {
             </ReactMarkdown>
           </div>
         ) : (
-          <div className={styles.content} itemProp="articleBody">
+          <div className={styles.content}>
             {parse(sanitizedContent, parserOptions)}
           </div>
         )}

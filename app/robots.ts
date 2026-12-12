@@ -1,12 +1,13 @@
-import { MetadataRoute } from 'next'
+import { origin } from "../utils/seo";
+import { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
-      userAgent: '*',
-      allow: '/',
-      disallow: '/private/',
+      userAgent: "*",
+      allow: "/",
+      disallow: "/private/",
     },
-    sitemap: 'https://ilyasakin.dev/sitemap.xml',
-  }
-} 
+    sitemap: origin + "/sitemap.xml",
+  };
+}

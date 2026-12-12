@@ -100,14 +100,39 @@ const FRAGMENT_SHADER = /* glsl */ `
     return fbm(p + 3.4 * q);
   }
 
-  // IQ cosine palette — near-black baseline, warm-magenta amplitude,
-  // channel-specific phase shifts for iridescence without rainbow cycling
-  vec3 palette(float t) {
-    vec3 a = vec3(0.04, 0.02, 0.06);
-    vec3 b = vec3(0.85, 0.32, 0.55);
-    vec3 c = vec3(0.85, 0.95, 0.55);
-    vec3 d = vec3(0.00, 0.18, 0.55);
-    return a + b * cos(6.28318 * (c * t + d));
+  // In-cloud lightning: light travels through uneven layers of vapor.
+  float cloudLight(vec2 p, float aspect, float density) {
+    float cycle = floor(uTime / 9.0);
+    vec2 seed = fract(sin(vec2(cycle + 1.0, cycle + 3.0)) * 437.58);
+    float age = mod(uTime, 9.0) - 1.5 - 3.5 * seed.x;
+    if (age <= 0.0 || age >= 1.8) return 0.0;
+
+    float side = mod(cycle, 2.0) * 2.0 - 1.0;
+    vec2 uv = vec2(side * p.x / aspect, p.y);
+    float bank = smoothstep(0.02, 0.32, uv.x - 0.24 * density);
+    if (bank <= 0.0) return 0.0;
+
+    // Sample the same turbulent volume at three depths along the light
+    // direction. Occlusion leaves broken highlights on the cloud faces.
+    vec2 ray = vec2(side, seed.y * 1.6 - 0.8);
+    vec2 field = p * 5.0 + vec2(density, -density) * 0.85 + seed * 19.0;
+    float front = fbm(field);
+    float middle = fbm(field + ray * 0.17);
+    float back = fbm(field + ray * 0.48);
+    float scatter = smoothstep(-0.24, 0.24, front);
+    float gaps = exp(-4.0 * max(0.0, middle + 0.45 * back + 0.12));
+    float edges = smoothstep(0.03, 0.42, front - middle);
+    float faces = scatter * gaps * (0.32 + 0.68 * edges);
+
+    // A short discharge travels across the bank. The deeper layer
+    // catches a weaker echo after the foreground has started to dim.
+    float path = 0.5 - uv.x + (seed.y - 0.5) * uv.y + density * 0.4;
+    float elapsed = age - clamp(path, 0.0, 1.0) * 0.42;
+    float flash = smoothstep(0.0, 0.065, elapsed) * exp(-8.0 * max(0.0, elapsed - 0.065));
+    float echo = smoothstep(0.19, 0.29, elapsed) * exp(-4.8 * max(0.0, elapsed - 0.29));
+    float depth = smoothstep(0.0, 0.42, middle - back) * (1.0 - scatter);
+    return bank * (0.29 * faces * flash + 0.14 * depth * echo)
+           * (1.0 - smoothstep(1.3, 1.8, age));
   }
 
   void main() {
@@ -125,45 +150,30 @@ const FRAGMENT_SHADER = /* glsl */ `
     // Flowing field
     float n = pattern(p * 1.25 + vec2(t * 0.32, t * 0.11), t);
 
-    // Chromatic aberration via per-channel palette phase offset (cheap)
-    float v = n * 0.55 + 0.22;
-    float ca = 0.014;
-    vec3 color = vec3(
-      palette(v + ca).r,
-      palette(v).g,
-      palette(v - ca).b
-    );
+    // Broad graphite shadows with a narrow silver reflection on each fold.
+    float body = smoothstep(-0.28, 0.48, n);
+    float fold = abs(n - 0.23);
+    float sheen = 1.0 - smoothstep(0.0, 0.17, fold);
+    float rim = 1.0 - smoothstep(0.0, 0.028, fold);
+    float light = 0.012 + 0.12 * body + 0.105 * sheen + 0.105 * rim;
 
-    // Black-dominant reveal — only color the active regions of the field
-    float reveal = smoothstep(-0.05, 0.85, n);
-    color *= reveal;
+    // Keep the center quiet behind the introduction.
+    light *= mix(0.55, 1.0, smoothstep(0.08, 0.48, length(p)));
+    light *= 1.0 - smoothstep(0.48, 1.38, length(p));
+    vec3 color = light * mix(vec3(0.91, 0.94, 1.0), vec3(0.68, 0.86, 1.0), sheen);
 
-    // Signature ember glow — bottom-center anchor
-    vec2 emberC = vec2(0.0, -0.22);
-    float emberD = length(p - emberC);
-    float ember  = exp(-emberD * 1.65) * 0.50;
-    color += vec3(1.0, 0.286, 0.0) * ember * (0.45 + 0.55 * smoothstep(-0.25, 0.6, n));
+    float shadow = 1.0 - smoothstep(0.04, 0.14, light);
+    color += vec3(0.51, 0.72, 1.0) * shadow * cloudLight(p, aspect, n);
 
-    // Cool indigo counterpoint
-    vec2 coolC = vec2(0.42, 0.34);
-    float coolD = length(p - coolC);
-    float cool  = exp(-coolD * 2.0) * 0.32;
-    color += vec3(0.15, 0.22, 0.62) * cool * (0.35 + 0.65 * smoothstep(-0.2, 0.65, n));
-
-    // Soft vignette
-    float vig = smoothstep(1.45, 0.25, length(p));
-    color *= mix(0.18, 1.0, vig);
+    // Faint scan lines follow the display rather than the fluid.
+    color *= 0.97 + 0.03 * cos(gl_FragCoord.y * 2.094395);
 
     // Film grain in shader space
     float grain = fract(sin(dot(uv * vec2(421.0, 711.0) + t * 23.0,
                                 vec2(12.9898, 78.233))) * 43758.5453);
     color += (grain - 0.5) * 0.018;
 
-    // Preserve true black; gentle contrast curve to darken midtones
-    color = max(color, vec3(0.0));
-    color = pow(color, vec3(1.18));
-
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
   }
 `;
 
@@ -202,9 +212,23 @@ function FlowField({
     invalidate();
   }, [size.width, size.height, material, invalidate]);
 
-  useFrame(({ clock }) => {
+  const slowFrames = useRef(0);
+  useFrame(({ clock, viewport, setDpr }, delta) => {
     const frameMaterial = meshRef.current?.material;
-    if (reducedMotion || !frameMaterial) return;
+    if (!frameMaterial) return;
+    if (reducedMotion) {
+      frameMaterial.uniforms.uTime.value = 0;
+      return;
+    }
+    // Reduce only the background resolution on consistently slow GPUs.
+    // Ignore isolated stalls while loading or returning from a hidden tab.
+    if (viewport.dpr > 0.5) {
+      slowFrames.current = delta > 1 / 30 ? slowFrames.current + 1 : 0;
+      if (slowFrames.current >= 8) {
+        setDpr(0.5);
+        slowFrames.current = 0;
+      }
+    }
     // Modulo time so float precision stays sharp forever — no drift after long sessions
     frameMaterial.uniforms.uTime.value = clock.getElapsedTime() % 10000;
     const target = mouseRef.current;

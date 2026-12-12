@@ -1,138 +1,82 @@
 .container {
-  min-height: 100vh;
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-  position: relative;
+  width: min(100%, 43rem + 2 * var(--gutter));
+  --gutter: clamp(1.125rem, 5vw, 2.5rem);
+  margin: auto;
+  padding: clamp(1rem, 4vw, 3rem) var(--gutter) 5rem;
 }
 
 .nav {
-  margin-bottom: 3rem;
+  margin-bottom: clamp(1.25rem, 4vw, 3rem);
+}
+
+.backLink,
+.meta {
+  font:
+    0.78rem/1.6 var(--font-mono),
+    monospace;
+  color: #a5a8af;
 }
 
 .backLink {
-  height: 38px;
-  color: rgba(255, 255, 255, 0.88);
-  text-decoration: none;
-  padding: 0.5rem 0.95rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
-    color 0.2s ease;
-  cursor: pointer;
-  font-size: 0.82rem;
-  font-family: 'JetBrains Mono', monospace;
-  letter-spacing: 0.06em;
-  line-height: 1;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  font-weight: 500;
-  appearance: none;
-
-  // Arrow that slides left on hover
-  &::before {
-    content: '←';
-    display: inline-block;
-    transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.11);
-    border-color: rgba(255, 255, 255, 0.22);
-    color: #fff;
-    text-decoration: none;
-
-    &::before {
-      transform: translateX(-3px);
-    }
-  }
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
-.article {
-  background: rgba(255, 255, 255, 0.045);
-  padding: 2.5rem;
-  border-radius: 14px;
-  backdrop-filter: blur(12px) saturate(120%);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow:
-    0 4px 24px rgba(0, 0, 0, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
-
-  header {
-    margin-bottom: 2.5rem;
-
-    h1 {
-      color: #fff;
-      font-size: clamp(1.5rem, 5vw, 2.5rem);
-      margin: 0 0 1rem;
-      line-height: 1.2;
-      font-family: 'JetBrains Mono', monospace;
-      letter-spacing: -0.02em;
-      text-wrap: balance;
-    }
-  }
-
-  @media (max-width: 640px) {
-    padding: 1.5rem;
-
-    header {
-      margin-bottom: 2rem;
-    }
+.backLink,
+.mediumLink {
+  transition: color 180ms ease;
+  &:is(:hover, :focus-visible) {
+    color: white;
   }
 }
 
 .meta {
   display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: rgba(255, 255, 255, 0.42);
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-
-  span {
-    opacity: 0.6;
-  }
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.mediumLink {
-  color: rgba(255, 255, 255, 0.55);
-  text-decoration: none;
-  transition: color 0.2s ease;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-  padding-bottom: 1px;
+.article header {
+  border-bottom: 1px solid #ffffff24;
+  padding-bottom: clamp(1.5rem, 4vw, 2.25rem);
+  margin-bottom: clamp(1.5rem, 4vw, 2.25rem);
 
-  &:hover {
-    color: #fff;
-    border-color: rgba(255, 255, 255, 0.7);
-  }
-}
-
-.thumbnail {
-  margin: -1.5rem -2.5rem 2rem;
-  height: 300px;
-  overflow: hidden;
-  
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+  h1 {
+    margin: 0.9rem 0 0;
+    font-size: clamp(1.75rem, 1.2rem + 2.8vw, 2.75rem);
+    line-height: 1.16;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 }
 
 .content {
-  color: rgba(255, 255, 255, 0.78);
+  overflow-wrap: anywhere;
+  color: #d0d2d6;
   line-height: 1.75;
-  font-size: 1rem;
+  font-size: clamp(1.0625rem, 2vw, 1.125rem);
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  figcaption {
+    color: #a5a8af;
+    font-size: 0.875rem;
+    margin-top: 0.75rem;
+    text-align: center;
+  }
 
   p {
-    margin-bottom: 1.5rem;
+    margin: 0 0 1.25em;
   }
 
   img {
@@ -144,19 +88,22 @@
   }
 
   pre {
-    background: rgba(0, 0, 0, 0.45);
+    font-family: var(--font-mono), monospace;
+    background: #111214;
     padding: 1.1rem 1.25rem;
     border-radius: 8px;
     overflow-x: auto;
     margin: 1.75rem 0;
     border: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+    code {
+      font-size: inherit;
+    }
     font-size: 0.88rem;
     line-height: 1.6;
   }
 
   code {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-mono), monospace;
     font-size: 0.88em;
   }
 
@@ -177,32 +124,42 @@
     color: rgba(255, 255, 255, 0.72);
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     color: #fff;
     margin: 2.25rem 0 1rem;
     line-height: 1.3;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.025em;
+    font-weight: 600;
   }
 
   h2 {
     font-size: 1.5rem;
   }
-  h3 {
-    font-size: 1.2rem;
+  h3, h4 {
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.45rem);
+    text-wrap: pretty;
   }
 
   a {
     color: #fff;
     text-decoration: none;
     border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-    transition: border-color 0.2s ease, color 0.2s ease;
+    transition:
+      border-color 0.2s ease,
+      color 0.2s ease;
 
     &:hover {
       border-color: #fff;
     }
   }
 
-  ul, ol {
+  ul,
+  ol {
     margin: 1.5rem 0;
     padding-left: 1.5rem;
   }
@@ -222,7 +179,7 @@
   }
 
   figure {
-    margin: 2rem 0;
+    margin: clamp(1.25rem, 4vw, 2rem) 0;
 
     img {
       width: 100%;
@@ -231,17 +188,9 @@
   }
 }
 
-.imageWrapper {
-  position: relative;
-  width: 100%;
-  margin: 2rem 0;
-  border-radius: 0.5rem;
-  overflow: hidden;
+.imagePlaceholder {
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: #111214;
+  border-radius: 8px;
 }
-
-.image {
-  width: 100%;
-  height: auto;
-  object-fit: cover;
-  border-radius: 0.5rem;
-} 

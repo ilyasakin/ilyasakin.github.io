@@ -9,7 +9,8 @@ export default function Hero() {
   return (
     <div className={style.hero__container}>
       <h1 className={style.hero__title}>
-        Hi, I&apos;m İlyas Akın, a software architect.
+        Hi, I&apos;m <span className={style.name}>İlyas Akın</span>,{" "}
+        <span className={style.role}>a software architect.</span>
       </h1>
 
       <p className={style.hero__subtitle}>

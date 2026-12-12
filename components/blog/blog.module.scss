@@ -1,5 +1,5 @@
 .blog {
-  padding: 2rem 0;
+  padding: 2rem clamp(0.4rem, 2vw, 1.5rem);
   max-width: 800px;
   margin: 0 auto;
   width: 100%;
@@ -9,12 +9,11 @@
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0 1.5rem;
-  margin-bottom: 2rem;
+  margin-bottom: 1.4rem;
 
   h2 {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 2.5rem;
+    font-family: inherit;
+    font-size: 2rem;
     color: #fff;
     opacity: 0.92;
     font-weight: 700;
@@ -24,197 +23,114 @@
   }
 
   @media (max-width: 640px) {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1rem;
 
     h2 {
-      font-size: 2rem;
+      font-size: 1.65rem;
     }
   }
 }
 
 .headingMarker {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 2.5rem;
+  font-family: inherit;
+  font-size: 2rem;
   line-height: 1;
   color: rgba(255, 255, 255, 0.35);
   font-weight: 400;
 
   @media (max-width: 640px) {
-    font-size: 2rem;
+    font-size: 1.65rem;
   }
 }
 
 .headingCount {
   margin-left: auto;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.85rem;
-  letter-spacing: 0.18em;
-  color: rgba(255, 255, 255, 0.4);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.68);
   text-transform: uppercase;
   position: relative;
   top: -0.15em;
 
   &::before {
-    content: 'posts ';
-    color: rgba(255, 255, 255, 0.28);
+    content: "posts ";
+    color: rgba(255, 255, 255, 0.55);
   }
 }
 
 .posts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
   list-style: none;
   margin: 0;
   padding: 0;
+  border-bottom: 1px solid #ffffff24;
 }
 
 .postLink {
-  text-decoration: none;
-  color: inherit;
   display: block;
-  border-radius: 10px;
+  border-top: 1px solid #ffffff24;
 
-  &:hover {
-    text-decoration: none;
+  &:is(:hover, :focus-visible) {
+    h3,
+    .postArrow {
+      color: #fff;
+    }
   }
 }
 
 .post {
-  position: relative;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 1.4rem 1.5rem 1.4rem 4.25rem;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 1rem;
-  transition:
-    background 0.25s ease,
-    border-color 0.25s ease,
-    transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
-  overflow: hidden;
-
-  // Left accent bar that animates in on hover
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: rgba(255, 255, 255, 0.55);
-    transform: scaleY(0);
-    transform-origin: top;
-    transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-
-  &:hover,
-  .postLink:focus-visible & {
-    background: rgba(255, 255, 255, 0.075);
-    border-color: rgba(255, 255, 255, 0.16);
-    transform: translateX(2px);
-
-    &::before {
-      transform: scaleY(1);
-    }
-
-    .postArrow {
-      transform: translateX(4px);
-      color: #fff;
-    }
-
-    .postIndex {
-      color: rgba(255, 255, 255, 0.85);
-    }
-  }
-
-  @media (max-width: 640px) {
-    padding: 1.15rem 1.15rem 1.15rem 3.5rem;
-  }
-}
-
-.postIndex {
-  position: absolute;
-  left: 1.5rem;
-  top: 1.55rem;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.32);
-  font-variant-numeric: tabular-nums;
-  transition: color 0.25s ease;
-
-  &::before {
-    content: '[';
-    margin-right: 1px;
-    color: rgba(255, 255, 255, 0.22);
-  }
-  &::after {
-    content: ']';
-    margin-left: 1px;
-    color: rgba(255, 255, 255, 0.22);
-  }
-
-  @media (max-width: 640px) {
-    left: 1.15rem;
-    top: 1.25rem;
-  }
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: clamp(1rem, 4vw, 3rem);
+  padding: clamp(1.4rem, 3vw, 2rem) 0;
 }
 
 .postBody {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
   min-width: 0;
 
   h3 {
-    color: #fff;
-    font-size: 1.15rem;
-    line-height: 1.35;
-    margin: 0;
-    letter-spacing: -0.01em;
-    font-weight: 600;
+    color: #e5e7ea;
+    font-size: clamp(1.14rem, 2vw, 1.34rem);
+    line-height: 1.3;
+    font-weight: 560;
+    letter-spacing: -0.02em;
+    margin: 0.55rem 0 0.4rem;
+    text-wrap: pretty;
   }
 
   p {
-    color: rgba(255, 255, 255, 0.62);
-    line-height: 1.55;
     margin: 0;
+    color: #acafb5;
+    line-height: 1.55;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 0.92rem;
-  }
-}
-
-.postArrow {
-  color: rgba(255, 255, 255, 0.35);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 1.1rem;
-  line-height: 1;
-  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.25s ease;
-  align-self: center;
-
-  @media (max-width: 640px) {
-    display: none;
   }
 }
 
 .meta {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  color: rgba(255, 255, 255, 0.42);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
+  gap: 0.55rem;
+  color: #999da4;
+  font:
+    0.75rem var(--font-mono),
+    monospace;
+}
 
-  span {
-    opacity: 0.6;
+.postArrow {
+  flex: none;
+  width: 16px;
+  color: #85898f;
+  align-self: flex-start;
+  margin-top: 1.85rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .postArrow,
+  .postBody h3 {
+    transition: color 180ms ease;
   }
 }

@@ -12,5 +12,5 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4rem;
+  gap: clamp(1.5rem, 4vw, 3.5rem);
 }
