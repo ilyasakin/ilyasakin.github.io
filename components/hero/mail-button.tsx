@@ -1,38 +1,39 @@
 "use client";
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import { Mail } from "../icons";
 import style from "./hero.module.scss";
 
-const MM_TO_PX = 3.7795275591;
+const email = "me@ilyasakin.dev";
 
 export default function MailButton() {
-  const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(email);
+      setCopied(true);
+    } catch {
+      window.location.href = "mailto:" + email;
+    }
+  }
 
   return (
-    <div className={style.hero__mail_container} title="Mail">
-      <div className={style.tooltip}>
-        <div className={style.tooltip__inner_container}>
-          <div className={style.tooltip__text}>
-            {isCopied ? "Copied!" : "Click to copy"}
-          </div>
-          {!isCopied && (
-            <div className={style.tooltip__text}>me@ilyasakin.dev</div>
-          )}
-        </div>
-        <div className={style.tooltip__arrow}></div>
-      </div>
-      <Mail
-        className={style.hero__icon}
-        height={10 * MM_TO_PX}
-        width={10 * MM_TO_PX}
-        style={{ cursor: "pointer" }}
-        onClick={() => {
-          navigator.clipboard.writeText("me@ilyasakin.dev");
-          setIsCopied(true);
-        }}
-        onMouseLeave={() => setTimeout(() => setIsCopied(false), 150)}
-      />
-      <span className={style.hero__link_text}>Mail</span>
-    </div>
+    <button
+      type="button"
+      className={style.hero__link}
+      onClick={copyEmail}
+      title={email}
+      aria-label={`Copy email address: ${email}`}
+    >
+      <Mail aria-hidden="true" />
+      <span role="status">{copied ? "Copied!" : "Email"}</span>
+    </button>
   );
 }
