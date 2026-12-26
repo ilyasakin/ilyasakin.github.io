@@ -120,8 +120,8 @@
       background: #000;
       border: 2px solid #5c1919;
       border-radius: 4px;
-      box-shadow: 0 0 44px rgba(229, 57, 53, 0.22), 0 18px 40px rgba(0, 0, 0, 0.65);
       overflow: hidden;
+      contain: layout style paint;
       cursor: crosshair;
       user-select: none;
       -webkit-user-select: none;
@@ -718,8 +718,8 @@
     let wheelTargetSlot = 2;
     let lastWheelTs = 0;
     let cheatBuf = '';
-    let mouseSensMradPerPx = 2.6;
-    const MAX_TURN_MRAD = 3142; // ~180 deg per 35Hz tic; any excess carries cleanly to next tic
+    let mouseSensMradPerPx = 3.6;
+    const MAX_TURN_MRAD = 6283; // full 360 deg/tic so fast swipes under CPU load never lag behind
 
     const CHEAT_REGEX = /(IDDQD|IDKFA|IDFA|IDCLIP|IDSPISPOPD|IDCLEV\d\d|IDDT|IDCHOPPERS|IDBEHOLD[VSIRAL])$/;
 
@@ -907,22 +907,16 @@
     // Prevent right-click context menu on canvas during play / pointer-lock
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Pointer-lock mouse look & fire (prefer unadjusted raw hardware movement to eliminate
-    // macOS OS pointer acceleration & uneven slow/fast pan stutter)
+    // Pointer-lock mouse look & fire (standard OS-scaled pointer lock so macOS trackpads
+    // and mice move at their natural, expected distance regardless of CPU load)
     canvas.addEventListener('click', () => {
       blurActiveButton();
       unlockAudio();
       if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
         try {
-          const p = canvas.requestPointerLock({ unadjustedMovement: true });
-          if (p && typeof p.catch === 'function') {
-            p.catch(() => {
-              try { canvas.requestPointerLock(); } catch (_) {}
-            });
-          }
-        } catch (_) {
-          try { canvas.requestPointerLock(); } catch (_) {}
-        }
+          const p = canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
       }
     });
 
@@ -932,45 +926,25 @@
         ? 'Mouse Look ACTIVE (ESC releases · [ / ] sens)'
         : 'Click canvas for Mouse Look (ESC releases)';
       lockPill.classList.toggle('locked', locked);
-      // Guard against macOS browser pointer-lock warp spikes & dropped keyups on lock exit
+      // Guard only the initial pointer-lock warp burst (~40ms) and dropped keyups on exit
       pendingYawMrad = 0;
-      ignoreMouseUntil = performance.now() + 60;
+      ignoreMouseUntil = performance.now() + 40;
       if (locked) blurActiveButton();
       else clearAllInputs();
     });
 
-    function handleMouseMoveDelta(mx) {
+    // Standard `mousemove` with exact 1:1 accumulation (never silence mousemove via
+    // flaky pointerrawupdate, and never drop valid coalesced swipes during CPU load!)
+    document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
       if (!lastAlive) return;
       if (performance.now() < ignoreMouseUntil) return;
-      // Reject macOS Chrome/Safari bogus pointer-lock jump spikes (>350px in one event)
-      if (!Number.isFinite(mx) || mx === 0 || Math.abs(mx) > 350) return;
+      const mx = e.movementX || 0;
+      if (!Number.isFinite(mx) || mx === 0) return;
+      // Only discard genuine full-screen OS warp teleports (>1200px in a single event);
+      // normal fast swipes (even coalesced under heavy CPU load) are preserved 100%.
+      if (Math.abs(mx) > 1200) return;
       pendingYawMrad += -mx * mouseSensMradPerPx;
-    }
-
-    // Prefer `pointerrawupdate` (uncoalesced 500-1000Hz raw mouse samples in Chromium)
-    // and fall back cleanly to `mousemove` on Safari/Firefox.
-    let sawRawPointer = false;
-    if ('onpointerrawupdate' in window) {
-      document.addEventListener('pointerrawupdate', (e) => {
-        if (document.pointerLockElement !== canvas) return;
-        const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
-        if (coalesced && coalesced.length > 0) {
-          let sum = 0;
-          for (const ev of coalesced) sum += ev.movementX || 0;
-          if (sum !== 0) {
-            sawRawPointer = true;
-            handleMouseMoveDelta(sum);
-          }
-        } else if (e.movementX) {
-          sawRawPointer = true;
-          handleMouseMoveDelta(e.movementX);
-        }
-      });
-    }
-    document.addEventListener('mousemove', (e) => {
-      if (sawRawPointer) return;
-      handleMouseMoveDelta(e.movementX || 0);
     });
 
     window.addEventListener('mousedown', (e) => {

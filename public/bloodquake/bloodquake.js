@@ -264,7 +264,7 @@ export class BloodQuakeWasm {
     if (rc < 0) {
       throw new Error(`bq_step failed (${rc})`);
     }
-    return this.drainSfx();
+    return rc === 0 ? [] : this.drainSfx();
   }
 
   drainSfx() {

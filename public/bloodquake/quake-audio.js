@@ -49,9 +49,59 @@ export const SFX_ID = Object.freeze({
   KEY_PICKUP: 31,
   DOOR_LOCKED: 32,
   POWERUP: 33,
+  // Weapons & combat (34..40)
+  SUPER_NAIL: 34,
+  GRENADE_FIRE: 35,
+  GRENADE_BOUNCE: 36,
+  LIGHTNING_START: 37,
+  LIGHTNING_HIT: 38,
+  AXE_HIT_WALL: 39,
+  RICOCHET: 40,
+  // Player / water / gib (41..47)
+  LAND_HARD: 41,
+  WATER_OUT: 42,
+  WATER_JUMP: 43,
+  LAVA_IN: 44,
+  DROWN: 45,
+  GASP: 46,
+  GIB: 47,
+  // Per-monster sight / attack / pain / death (48..80)
+  DOG_ATK: 48,
+  DOG_PAIN: 49,
+  DOG_DEATH: 50,
+  OGRE_SAW: 51,
+  OGRE_PAIN: 52,
+  OGRE_DEATH: 53,
+  KNIGHT_ATK: 54,
+  KNIGHT_PAIN: 55,
+  KNIGHT_DEATH: 56,
+  ZOMBIE_ATK: 57,
+  ZOMBIE_HIT: 58,
+  ZOMBIE_PAIN: 59,
+  ZOMBIE_FALL: 60,
+  ZOMBIE_GIB: 61,
+  DEMON_JUMP: 62,
+  DEMON_ATK: 63,
+  DEMON_PAIN: 64,
+  DEMON_DEATH: 65,
+  WIZ_SIGHT: 66,
+  WIZ_ATK: 67,
+  WIZ_PAIN: 68,
+  WIZ_DEATH: 69,
+  SHAM_SIGHT: 70,
+  SHAM_MELEE: 71,
+  SHAM_SMACK: 72,
+  SHAM_CHARGE: 73,
+  SHAM_BOOM: 74,
+  SHAM_PAIN: 75,
+  SHAM_DEATH: 76,
+  BOSS_SIGHT: 77,
+  BOSS_THROW: 78,
+  BOSS_PAIN: 79,
+  BOSS_DEATH: 80,
 });
 
-/** Canonical pak0.pak WAV lookup paths (with fallbacks) matching core/src/game.blood SFX IDs 1..33. */
+/** Canonical pak0.pak WAV lookup paths (with fallbacks) matching core/src/game.blood SFX IDs 1..80. */
 export const SFX_PATHS = Object.freeze({
   1: ['weapons/ax1.wav', 'player/axhit2.wav'],
   2: ['weapons/guncock.wav'],
@@ -86,6 +136,53 @@ export const SFX_PATHS = Object.freeze({
   31: ['misc/medkey.wav', 'misc/runekey.wav'],
   32: ['doors/medtry.wav', 'doors/basetry.wav', 'doors/runetry.wav'],
   33: ['items/damage.wav', 'items/protect.wav', 'items/inv1.wav'],
+  34: ['weapons/spike2.wav', 'weapons/rocket1i.wav'],
+  35: ['weapons/grenade.wav', 'weapons/sgun1.wav'],
+  36: ['weapons/bounce.wav', 'weapons/tink1.wav'],
+  37: ['weapons/lstart.wav', 'weapons/lhit.wav'],
+  38: ['weapons/lhit.wav', 'weapons/lstart.wav'],
+  39: ['player/axhit2.wav', 'player/axhit1.wav', 'weapons/tink1.wav'],
+  40: ['weapons/ric1.wav', 'weapons/ric2.wav', 'weapons/tink1.wav'],
+  41: ['player/land2.wav', 'player/land.wav'],
+  42: ['misc/outwater.wav', 'player/inh2o.wav'],
+  43: ['player/h2ojump.wav', 'player/plyrjmp8.wav'],
+  44: ['player/inlava.wav', 'player/lburn1.wav'],
+  45: ['player/drown1.wav', 'player/drown2.wav', 'player/pain1.wav'],
+  46: ['player/gasp1.wav', 'player/gasp2.wav'],
+  47: ['player/udeath.wav', 'player/gib.wav'],
+  48: ['dog/dattack1.wav'],
+  49: ['dog/dpain1.wav'],
+  50: ['dog/ddeath.wav'],
+  51: ['ogre/ogsawatk.wav'],
+  52: ['ogre/ogpain1.wav'],
+  53: ['ogre/ogdth.wav'],
+  54: ['knight/sword1.wav', 'knight/sword2.wav'],
+  55: ['knight/khurt.wav'],
+  56: ['knight/kdeath.wav'],
+  57: ['zombie/z_shot1.wav'],
+  58: ['zombie/z_hit.wav', 'zombie/z_miss.wav'],
+  59: ['zombie/z_pain.wav', 'zombie/z_pain1.wav'],
+  60: ['zombie/z_fall.wav'],
+  61: ['zombie/z_gib.wav', 'player/udeath.wav'],
+  62: ['demon/djump.wav'],
+  63: ['demon/dhit2.wav'],
+  64: ['demon/dpain1.wav'],
+  65: ['demon/ddeath.wav'],
+  66: ['wizard/wsight.wav'],
+  67: ['wizard/wattack.wav'],
+  68: ['wizard/wpain.wav'],
+  69: ['wizard/wdeath.wav'],
+  70: ['shambler/ssight.wav'],
+  71: ['shambler/melee1.wav', 'shambler/melee2.wav'],
+  72: ['shambler/smack.wav'],
+  73: ['shambler/sattck1.wav'],
+  74: ['shambler/sboom.wav'],
+  75: ['shambler/shurt2.wav'],
+  76: ['shambler/sdeath.wav'],
+  77: ['boss1/sight1.wav', 'boss1/out1.wav'],
+  78: ['boss1/throw.wav'],
+  79: ['boss1/pain.wav'],
+  80: ['boss1/death.wav'],
 });
 
 function toUint8Array(input) {
@@ -583,7 +680,7 @@ export class QuakeAudio {
   }
 
   /**
-   * Plays a Quake SFX event (`id`: 1..29+, `vol`: 0..255, `pan`: -127..127).
+   * Plays a Quake SFX event (`id`: 1..80, `vol`: 0..255, `pan`: -127..127).
    * Never creates an autoplay-blocked `AudioContext` outside a user gesture; if the
    * context is currently resuming from the first gesture, queues the event briefly
    * so it fires the instant `ctx.state` reaches `'running'`.
@@ -802,6 +899,196 @@ export class QuakeAudio {
       case SFX_ID.POWERUP:
         this._toneSweep(t, 0.18, 220, 660, 'sawtooth', 0.4 * vol, dest);
         this._toneSweep(t + 0.12, 0.28, 440, 880, 'triangle', 0.44 * vol, dest);
+        break;
+      // Weapons & combat (34..40)
+      case SFX_ID.SUPER_NAIL:
+        this._noiseBurst(t, 0.08, 2900, 1.3, 'bandpass', 0.56 * vol, dest);
+        this._toneSweep(t, 0.08, 620, 130, 'sawtooth', 0.44 * vol, dest);
+        break;
+      case SFX_ID.GRENADE_FIRE:
+        this._toneSweep(t, 0.16, 210, 72, 'triangle', 0.62 * vol, dest);
+        this._noiseBurst(t, 0.14, 520, 1.4, 'bandpass', 0.48 * vol, dest);
+        break;
+      case SFX_ID.GRENADE_BOUNCE:
+        this._toneSweep(t, 0.07, 680, 340, 'triangle', 0.36 * vol, dest);
+        this._noiseBurst(t, 0.04, 2200, 3.0, 'bandpass', 0.25 * vol, dest);
+        break;
+      case SFX_ID.LIGHTNING_START:
+        this._noiseBurst(t, 0.18, 3200, 1.6, 'bandpass', 0.58 * vol, dest);
+        this._toneSweep(t, 0.16, 140, 520, 'sawtooth', 0.42 * vol, dest);
+        break;
+      case SFX_ID.LIGHTNING_HIT:
+        this._noiseBurst(t, 0.11, 2400, 1.2, 'highpass', 0.52 * vol, dest);
+        this._toneSweep(t, 0.1, 460, 180, 'square', 0.34 * vol, dest);
+        break;
+      case SFX_ID.AXE_HIT_WALL:
+        this._toneSweep(t, 0.11, 1450, 680, 'square', 0.34 * vol, dest);
+        this._noiseBurst(t, 0.07, 2800, 2.2, 'bandpass', 0.42 * vol, dest);
+        break;
+      case SFX_ID.RICOCHET:
+        this._toneSweep(t, 0.14, 2200, 760, 'sine', 0.32 * vol, dest);
+        this._noiseBurst(t, 0.05, 3400, 2.5, 'bandpass', 0.24 * vol, dest);
+        break;
+      // Player / water / gib (41..47)
+      case SFX_ID.LAND_HARD:
+        this._toneSweep(t, 0.16, 120, 32, 'sawtooth', 0.68 * vol, dest);
+        this._noiseBurst(t, 0.12, 340, 0.9, 'lowpass', 0.52 * vol, dest);
+        break;
+      case SFX_ID.WATER_OUT:
+        this._noiseBurst(t, 0.22, 950, 1.8, 'bandpass', 0.46 * vol, dest);
+        this._toneSweep(t, 0.16, 280, 520, 'sine', 0.2 * vol, dest);
+        break;
+      case SFX_ID.WATER_JUMP:
+        this._noiseBurst(t, 0.2, 820, 1.5, 'bandpass', 0.48 * vol, dest);
+        this._toneSweep(t, 0.13, 150, 270, 'triangle', 0.32 * vol, dest);
+        break;
+      case SFX_ID.LAVA_IN:
+        this._noiseBurst(t, 0.32, 2600, 1.0, 'highpass', 0.54 * vol, dest);
+        this._toneSweep(t, 0.25, 190, 70, 'sawtooth', 0.38 * vol, dest);
+        break;
+      case SFX_ID.DROWN:
+        this._toneSweep(t, 0.26, 240, 110, 'triangle', 0.44 * vol, dest);
+        this._noiseBurst(t, 0.22, 420, 2.5, 'bandpass', 0.36 * vol, dest);
+        break;
+      case SFX_ID.GASP:
+        this._noiseBurst(t, 0.24, 1500, 1.8, 'bandpass', 0.45 * vol, dest);
+        this._toneSweep(t, 0.18, 220, 380, 'sine', 0.24 * vol, dest);
+        break;
+      case SFX_ID.GIB:
+        this._noiseBurst(t, 0.36, 620, 0.8, 'lowpass', 0.78 * vol, dest);
+        this._toneSweep(t, 0.28, 160, 42, 'sawtooth', 0.52 * vol, dest);
+        break;
+      // Dog (48..50)
+      case SFX_ID.DOG_ATK:
+        this._toneSweep(t, 0.14, 340, 165, 'sawtooth', 0.52 * vol, dest);
+        this._noiseBurst(t, 0.12, 950, 1.6, 'bandpass', 0.36 * vol, dest);
+        break;
+      case SFX_ID.DOG_PAIN:
+        this._toneSweep(t, 0.18, 520, 260, 'triangle', 0.44 * vol, dest);
+        break;
+      case SFX_ID.DOG_DEATH:
+        this._toneSweep(t, 0.34, 420, 110, 'sawtooth', 0.52 * vol, dest);
+        break;
+      // Ogre (51..53)
+      case SFX_ID.OGRE_SAW:
+        this._toneSweep(t, 0.32, 115, 165, 'sawtooth', 0.54 * vol, dest);
+        this._noiseBurst(t, 0.3, 680, 2.2, 'bandpass', 0.42 * vol, dest);
+        break;
+      case SFX_ID.OGRE_PAIN:
+        this._toneSweep(t, 0.22, 165, 85, 'sawtooth', 0.5 * vol, dest);
+        break;
+      case SFX_ID.OGRE_DEATH:
+        this._toneSweep(t, 0.46, 150, 48, 'sawtooth', 0.58 * vol, dest);
+        this._noiseBurst(t, 0.28, 360, 1.2, 'lowpass', 0.34 * vol, dest);
+        break;
+      // Knight (54..56)
+      case SFX_ID.KNIGHT_ATK:
+        this._noiseBurst(t, 0.15, 2200, 2.4, 'bandpass', 0.44 * vol, dest);
+        this._toneSweep(t, 0.12, 920, 340, 'triangle', 0.34 * vol, dest);
+        break;
+      case SFX_ID.KNIGHT_PAIN:
+        this._toneSweep(t, 0.18, 240, 130, 'sawtooth', 0.44 * vol, dest);
+        break;
+      case SFX_ID.KNIGHT_DEATH:
+        this._toneSweep(t, 0.38, 220, 72, 'sawtooth', 0.5 * vol, dest);
+        this._noiseBurst(t, 0.2, 1400, 2.0, 'bandpass', 0.32 * vol, dest);
+        break;
+      // Zombie (57..61)
+      case SFX_ID.ZOMBIE_ATK:
+        this._noiseBurst(t, 0.16, 720, 1.6, 'bandpass', 0.42 * vol, dest);
+        this._toneSweep(t, 0.15, 190, 95, 'triangle', 0.32 * vol, dest);
+        break;
+      case SFX_ID.ZOMBIE_HIT:
+        this._noiseBurst(t, 0.14, 520, 1.2, 'lowpass', 0.48 * vol, dest);
+        this._toneSweep(t, 0.1, 140, 62, 'sine', 0.36 * vol, dest);
+        break;
+      case SFX_ID.ZOMBIE_PAIN:
+        this._toneSweep(t, 0.24, 210, 125, 'sawtooth', 0.42 * vol, dest);
+        break;
+      case SFX_ID.ZOMBIE_FALL:
+        this._toneSweep(t, 0.18, 115, 44, 'sine', 0.48 * vol, dest);
+        this._noiseBurst(t, 0.14, 320, 1.0, 'lowpass', 0.38 * vol, dest);
+        break;
+      case SFX_ID.ZOMBIE_GIB:
+        this._noiseBurst(t, 0.34, 580, 0.9, 'lowpass', 0.72 * vol, dest);
+        this._toneSweep(t, 0.26, 175, 48, 'sawtooth', 0.5 * vol, dest);
+        break;
+      // Demon / Fiend (62..65)
+      case SFX_ID.DEMON_JUMP:
+        this._toneSweep(t, 0.26, 130, 310, 'sawtooth', 0.55 * vol, dest);
+        this._noiseBurst(t, 0.2, 740, 1.5, 'bandpass', 0.36 * vol, dest);
+        break;
+      case SFX_ID.DEMON_ATK:
+        this._noiseBurst(t, 0.18, 1250, 1.4, 'bandpass', 0.56 * vol, dest);
+        this._toneSweep(t, 0.16, 260, 88, 'sawtooth', 0.48 * vol, dest);
+        break;
+      case SFX_ID.DEMON_PAIN:
+        this._toneSweep(t, 0.22, 210, 92, 'sawtooth', 0.5 * vol, dest);
+        break;
+      case SFX_ID.DEMON_DEATH:
+        this._toneSweep(t, 0.52, 185, 42, 'sawtooth', 0.62 * vol, dest);
+        this._noiseBurst(t, 0.34, 420, 1.1, 'lowpass', 0.4 * vol, dest);
+        break;
+      // Wizard / Scrag (66..69)
+      case SFX_ID.WIZ_SIGHT:
+        this._toneSweep(t, 0.28, 420, 680, 'triangle', 0.42 * vol, dest);
+        this._noiseBurst(t, 0.22, 1800, 2.5, 'bandpass', 0.3 * vol, dest);
+        break;
+      case SFX_ID.WIZ_ATK:
+        this._toneSweep(t, 0.16, 660, 280, 'sine', 0.4 * vol, dest);
+        this._noiseBurst(t, 0.14, 2100, 2.0, 'bandpass', 0.36 * vol, dest);
+        break;
+      case SFX_ID.WIZ_PAIN:
+        this._toneSweep(t, 0.2, 540, 220, 'sawtooth', 0.42 * vol, dest);
+        break;
+      case SFX_ID.WIZ_DEATH:
+        this._toneSweep(t, 0.44, 480, 95, 'sawtooth', 0.5 * vol, dest);
+        this._noiseBurst(t, 0.26, 980, 1.8, 'bandpass', 0.32 * vol, dest);
+        break;
+      // Shambler (70..76)
+      case SFX_ID.SHAM_SIGHT:
+        this._toneSweep(t, 0.45, 95, 220, 'sawtooth', 0.64 * vol, dest);
+        this._noiseBurst(t, 0.35, 480, 1.2, 'lowpass', 0.44 * vol, dest);
+        break;
+      case SFX_ID.SHAM_MELEE:
+        this._noiseBurst(t, 0.22, 620, 1.3, 'bandpass', 0.52 * vol, dest);
+        this._toneSweep(t, 0.2, 175, 65, 'sawtooth', 0.46 * vol, dest);
+        break;
+      case SFX_ID.SHAM_SMACK:
+        this._noiseBurst(t, 0.2, 480, 0.8, 'lowpass', 0.72 * vol, dest);
+        this._toneSweep(t, 0.16, 130, 38, 'sawtooth', 0.62 * vol, dest);
+        break;
+      case SFX_ID.SHAM_CHARGE:
+        this._toneSweep(t, 0.36, 140, 640, 'sawtooth', 0.52 * vol, dest);
+        this._noiseBurst(t, 0.34, 2400, 2.0, 'bandpass', 0.44 * vol, dest);
+        break;
+      case SFX_ID.SHAM_BOOM:
+        this._noiseBurst(t, 0.48, 920, 0.6, 'lowpass', 0.88 * vol, dest);
+        this._toneSweep(t, 0.36, 180, 32, 'sawtooth', 0.72 * vol, dest);
+        break;
+      case SFX_ID.SHAM_PAIN:
+        this._toneSweep(t, 0.26, 155, 72, 'sawtooth', 0.56 * vol, dest);
+        break;
+      case SFX_ID.SHAM_DEATH:
+        this._toneSweep(t, 0.65, 140, 34, 'sawtooth', 0.7 * vol, dest);
+        this._noiseBurst(t, 0.45, 360, 0.9, 'lowpass', 0.48 * vol, dest);
+        break;
+      // Boss / Chthon (77..80)
+      case SFX_ID.BOSS_SIGHT:
+        this._toneSweep(t, 0.7, 72, 165, 'sawtooth', 0.74 * vol, dest);
+        this._noiseBurst(t, 0.55, 320, 0.9, 'lowpass', 0.52 * vol, dest);
+        break;
+      case SFX_ID.BOSS_THROW:
+        this._noiseBurst(t, 0.36, 560, 1.1, 'bandpass', 0.64 * vol, dest);
+        this._toneSweep(t, 0.32, 160, 54, 'sawtooth', 0.56 * vol, dest);
+        break;
+      case SFX_ID.BOSS_PAIN:
+        this._toneSweep(t, 0.45, 190, 58, 'sawtooth', 0.68 * vol, dest);
+        this._noiseBurst(t, 0.3, 1800, 1.5, 'bandpass', 0.44 * vol, dest);
+        break;
+      case SFX_ID.BOSS_DEATH:
+        this._toneSweep(t, 0.85, 120, 28, 'sawtooth', 0.78 * vol, dest);
+        this._noiseBurst(t, 0.7, 340, 0.7, 'lowpass', 0.62 * vol, dest);
         break;
       default:
         // Monster vocalizations (sight / attack / pain / death)

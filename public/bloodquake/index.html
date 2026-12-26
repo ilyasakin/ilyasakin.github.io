@@ -391,7 +391,7 @@
   <div class="controls">
     <div>
       <b>WASD</b> Move/Air-Strafe · <b>Mouse / Arrows</b> 3D Look · <b>Space</b> Jump/Respawn ·
-      <b>Click / Ctrl</b> Fire · <b>E</b> Use · <b>1–5 / Wheel</b> Weapons · <b>R</b> Restart (dead) ·
+      <b>Click / Ctrl</b> Fire · <b>E</b> Use · <b>1–8 / Wheel</b> Weapons · <b>R</b> Restart (dead) ·
       <b>F</b> Fullscreen · <b>Tab / M</b> Next Map · <b>Esc</b> Pause
     </div>
     <div>Drop <code>pak0.pak</code> onto window</div>
@@ -405,13 +405,16 @@
       2: 'SHOTGUN',
       3: 'SUPER SG',
       4: 'NAILGUN',
-      5: 'ROCKET',
+      5: 'SUPER NG',
+      6: 'GRENADE',
+      7: 'ROCKET',
+      8: 'THUNDER',
     };
-    const WEAPON_SLOTS = [1, 2, 3, 4, 5];
+    const WEAPON_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8];
 
     const stage = document.getElementById('stage');
     const canvas = document.getElementById('screen');
-    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
     const img = ctx.createImageData(FB_W, FB_H);
 
     const lockPill = document.getElementById('lock-pill');
@@ -478,6 +481,9 @@
     let lastWeaponSlot = 2;
     let lastOwnedWeapons = (1 << 1) | (1 << 2);
     let loadGeneration = 0;
+    let lastTs = performance.now();
+    let dtCarryMs = 0;
+    let lastHudTs = lastTs;
 
     const hudCache = {
       mapText: '',
@@ -514,7 +520,12 @@
     function setPaused(nextPaused) {
       paused = Boolean(nextPaused);
       pauseOverlay.classList.toggle('visible', paused);
-      if (paused) clearAllInputs();
+      if (paused) {
+        clearAllInputs();
+      } else {
+        dtCarryMs = 0;
+        lastTs = performance.now();
+      }
     }
 
     function toggleFullscreen() {
@@ -640,8 +651,9 @@
         const { pixels, status, maps } = engine.loadPak(bytes);
         const ms = performance.now() - t0;
         pakLabel = label;
-        accumMs = 0;
+        dtCarryMs = 0;
         lastTs = performance.now();
+        lastHudTs = lastTs;
         lastStatusMessage = '';
         clearAllInputs();
         setPaused(false);
@@ -664,6 +676,9 @@
         const t0 = performance.now();
         const { pixels, status } = engine.loadMap(mapName);
         const ms = performance.now() - t0;
+        dtCarryMs = 0;
+        lastTs = performance.now();
+        lastHudTs = lastTs;
         lastStatusMessage = '';
         clearAllInputs();
         setPaused(false);
@@ -718,7 +733,7 @@
 
     const BASE_SENS_MRAD_PER_PX = 2.4;
     const MAX_DELTA_MRAD = 1800;
-    const MAX_MOUSE_SPIKE_PX = 250;
+    const MAX_MOUSE_SPIKE_PX = 800;
 
     function clearAllInputs() {
       keys.clear();
@@ -769,6 +784,9 @@
         case 'Digit3': return 3;
         case 'Digit4': return 4;
         case 'Digit5': return 5;
+        case 'Digit6': return 6;
+        case 'Digit7': return 7;
+        case 'Digit8': return 8;
         default: return 0;
       }
     }
@@ -856,7 +874,12 @@
       btnFs.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearAllInputs();
+      if (document.hidden) {
+        clearAllInputs();
+      } else {
+        dtCarryMs = 0;
+        lastTs = performance.now();
+      }
     });
     document.addEventListener('pointerlockerror', () => {
       mouseDown = false;
@@ -888,8 +911,8 @@
       lockPill.classList.toggle('locked', locked);
       pendingYawMrad = 0;
       pendingPitchMrad = 0;
-      ignoreMouseUntil = performance.now() + 80;
-      ignoreMouseEvents = locked ? 2 : 0;
+      ignoreMouseUntil = performance.now() + 50;
+      ignoreMouseEvents = locked ? 1 : 0;
       if (locked) {
         blurFocusedControl();
         setPaused(false);
@@ -1053,7 +1076,7 @@
       loadPakData(bytes, file.name);
     });
 
-    function buildTickInput() {
+    function buildFrameInput(dtMs) {
       let buttons = queuedButtons;
       queuedButtons = 0;
       for (const code of keys) {
@@ -1081,19 +1104,21 @@
       let yawMrad = 0;
       let pitchMrad = 0;
       if (lastAlive) {
+        // Keyboard arrow fallback look scaled by actual frame dt (fractional carry preserved)
+        const dtScale = dtMs / 16;
+        if (buttons & BTN.TURN_LEFT) pendingYawMrad += 38 * dtScale;
+        if (buttons & BTN.TURN_RIGHT) pendingYawMrad -= 38 * dtScale;
+        if (buttons & BTN.LOOK_UP) pendingPitchMrad -= 26 * dtScale;
+        if (buttons & BTN.LOOK_DOWN) pendingPitchMrad += 26 * dtScale;
+
+        // Extract integer mrad via Math.trunc while carrying exact sub-mrad remainder across frames
         const cy = Math.max(-MAX_DELTA_MRAD, Math.min(MAX_DELTA_MRAD, pendingYawMrad));
-        yawMrad = Math.round(cy);
+        yawMrad = Math.trunc(cy);
         pendingYawMrad -= yawMrad;
 
         const cp = Math.max(-MAX_DELTA_MRAD, Math.min(MAX_DELTA_MRAD, pendingPitchMrad));
-        pitchMrad = Math.round(cp);
+        pitchMrad = Math.trunc(cp);
         pendingPitchMrad -= pitchMrad;
-
-        // Keyboard arrow fallback look (converted directly into mrad deltas so we never double-apply)
-        if (buttons & BTN.TURN_LEFT) yawMrad += 38;
-        if (buttons & BTN.TURN_RIGHT) yawMrad -= 38;
-        if (buttons & BTN.LOOK_UP) pitchMrad -= 26;
-        if (buttons & BTN.LOOK_DOWN) pitchMrad += 26;
       } else {
         pendingYawMrad = 0;
         pendingPitchMrad = 0;
@@ -1106,10 +1131,8 @@
       return { buttons: buttons >>> 0, moveFwd, moveSide, yawMrad, pitchMrad, weaponSlot };
     }
 
-    // Fixed 60 Hz deterministic tick (dt_ms = 16) + rAF render loop
-    const STEP_MS = 16;
-    let lastTs = performance.now();
-    let accumMs = 0;
+    // Smooth every-rAF loop: passes real dt (with sub-ms carry) to Engine.step_ms so mouse-look
+    // applies immediately on EVERY frame (60/120/144 Hz) while physics stays fixed 60 Hz + interpolated.
     let fpsFrames = 0;
     let fpsStamp = lastTs;
     let displayFps = 60;
@@ -1128,17 +1151,14 @@
       }
 
       if (engine && engine.isActive() && !paused) {
-        accumMs += dt;
-        let steps = 0;
-        while (accumMs >= STEP_MS && steps < 4) {
-          const inp = buildTickInput();
-          engine.setInput(inp.buttons, inp.moveFwd, inp.moveSide, inp.yawMrad, inp.pitchMrad, inp.weaponSlot);
-          const sfxEvents = engine.step(STEP_MS);
-          if (sfxEvents.length > 0) audio.playEvents(sfxEvents);
-          accumMs -= STEP_MS;
-          steps++;
-        }
-        if (accumMs > STEP_MS * 4) accumMs = 0;
+        dtCarryMs += dt;
+        const stepDtMs = Math.trunc(dtCarryMs);
+        dtCarryMs -= stepDtMs;
+
+        const inp = buildFrameInput(dt);
+        engine.setInput(inp.buttons, inp.moveFwd, inp.moveSide, inp.yawMrad, inp.pitchMrad, inp.weaponSlot);
+        const sfxEvents = engine.step(stepDtMs);
+        if (sfxEvents.length > 0) audio.playEvents(sfxEvents);
 
         const t0 = performance.now();
         const pixels = engine.render();
@@ -1146,7 +1166,9 @@
         emaRenderMs = emaRenderMs * 0.88 + renderMs * 0.12;
         blitPixels(pixels);
 
-        if (steps > 0) {
+        // Throttle status() (which hashes the 256KB framebuffer + JSON parses) & DOM writes to ~12.5 Hz
+        if (now - lastHudTs >= 80) {
+          lastHudTs = now;
           updateStatusHud(engine.status());
         }
 
