@@ -21,6 +21,8 @@ const nextConfig = {
       { source: '/bloodkit/', destination: '/bloodkit/index.html' },
       { source: '/bloodywasm', destination: '/bloodywasm/index.html' },
       { source: '/bloodywasm/', destination: '/bloodywasm/index.html' },
+      { source: '/bloodquake', destination: '/bloodquake/index.html' },
+      { source: '/bloodquake/', destination: '/bloodquake/index.html' },
     ]
   },
   async headers() {

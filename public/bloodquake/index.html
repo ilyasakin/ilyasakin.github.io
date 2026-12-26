@@ -1,0 +1,1207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="/bloodquake/" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BLOODQUAKE — Pure Blood Quake 1 Engine (WebAssembly)</title>
+  <meta name="description" content="Playable pure-Blood (caps: [], zero unsafe) Quake 1 BSP29/MDL true-3D software engine running in zero-import WebAssembly with lightmaps, PVS, mouse-look, air-strafing, WebAudio PAK WAV SFX, and Native == Wasm deterministic parity." />
+  <link rel="icon" type="image/png" href="./assets/bloodquake-icon.png" />
+  <link rel="apple-touch-icon" href="./assets/bloodquake-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ilyasakin.dev/bloodquake/" />
+  <meta property="og:title" content="BLOODQUAKE — Pure Blood Quake 1 Engine (WebAssembly)" />
+  <meta property="og:description" content="First DOOM. Now Quake. Play Quake 1 Shareware live in a pure-Blood (caps: [], zero unsafe) zero-import WebAssembly true-3D engine." />
+  <meta property="og:image" content="https://ilyasakin.dev/bloodquake/assets/bloodquake-banner.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="BLOODQUAKE — Pure Blood Quake 1 Engine (WebAssembly)" />
+  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) Quake 1 engine in zero-import WebAssembly. Play Shareware Quake live or drop your own pak0.pak." />
+  <meta name="twitter:image" content="https://ilyasakin.dev/bloodquake/assets/bloodquake-banner.png" />
+  <style>
+    :root {
+      --bg: #090706;
+      --bg-grad: rgba(112, 42, 16, 0.22);
+      --panel: #14100d;
+      --panel-hi: #1f1813;
+      --border: #46281a;
+      --border-hi: #8c4824;
+      --rust: #c96a2b;
+      --blood: #c93227;
+      --bronze: #d99b4e;
+      --ember-glow: rgba(201, 106, 43, 0.26);
+      --text: #ece0d1;
+      --muted: #988573;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 50% 0%, var(--bg-grad), transparent 58%),
+        radial-gradient(ellipse at 50% 100%, rgba(75, 16, 12, 0.16), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 16px 22px;
+      gap: 10px;
+    }
+    header {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.48rem;
+      color: var(--bronze);
+      letter-spacing: 0.16em;
+      text-shadow: 0 0 18px var(--ember-glow), 0 2px 0 #2b0f0a;
+    }
+    h1 span { color: var(--blood); }
+    .tag {
+      font-size: 0.7rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 3px;
+      background: var(--panel);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    button, select {
+      font: inherit;
+      font-size: 0.76rem;
+      color: var(--text);
+      background: var(--panel-hi);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: border-color 120ms, background 120ms, transform 60ms;
+    }
+    button:hover, select:hover {
+      border-color: var(--rust);
+      background: #2b1e16;
+    }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: #5b1c14;
+      border-color: #9e3525;
+      color: #fff2e6;
+    }
+    button.primary:hover {
+      background: #77251a;
+      border-color: var(--bronze);
+    }
+    button.off {
+      color: var(--muted);
+      border-color: #29201a;
+      background: #120e0b;
+    }
+    select {
+      padding-right: 22px;
+      color: var(--bronze);
+    }
+
+    /* Authentic 4:3 CRT viewport for 320x200 Quake software framebuffer */
+    .stage-wrap {
+      position: relative;
+      width: min(100%, 960px, calc(73vh * 4 / 3));
+      max-width: 960px;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border: 2px solid var(--border-hi);
+      border-radius: 3px;
+      box-shadow:
+        0 0 42px rgba(185, 65, 25, 0.2),
+        0 18px 42px rgba(0, 0, 0, 0.78),
+        inset 0 0 0 1px rgba(217, 155, 78, 0.14);
+      overflow: hidden;
+      cursor: crosshair;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .stage-wrap:fullscreen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      aspect-ratio: auto;
+      border: none;
+      border-radius: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+    .stage-wrap:fullscreen canvas {
+      width: auto;
+      height: 100%;
+      max-width: 100%;
+      aspect-ratio: 4 / 3;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .hud-pills {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .pill {
+      font-size: 0.7rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(14, 10, 8, 0.84);
+      border: 1px solid rgba(201, 106, 43, 0.5);
+      color: #ead8c3;
+    }
+    .pill.locked {
+      border-color: #66bb6a;
+      color: #c8f7c5;
+    }
+    .pill.audio {
+      border-color: rgba(217, 155, 78, 0.75);
+      color: var(--bronze);
+    }
+    .pill.hidden { display: none; }
+
+    .pause-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(8, 5, 4, 0.72);
+      color: var(--bronze);
+      text-align: center;
+      pointer-events: none;
+    }
+    .pause-overlay.visible { display: flex; }
+    .pause-overlay h2 {
+      margin: 0;
+      font-size: 1.4rem;
+      letter-spacing: 0.22em;
+      color: var(--bronze);
+      text-shadow: 0 0 14px var(--ember-glow);
+    }
+    .pause-overlay p {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--text);
+    }
+
+    .drop-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(24, 9, 5, 0.88);
+      border: 3px dashed var(--rust);
+      font-size: 1.1rem;
+      color: #fff2e0;
+      letter-spacing: 0.06em;
+      pointer-events: none;
+    }
+    body.dragging .drop-overlay { display: flex; }
+
+    .stats {
+      width: 100%;
+      max-width: 960px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 7px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 6px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stat .label {
+      font-size: 0.62rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+    }
+    .stat .val {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stat .val.hp { color: #ef6c57; }
+    .stat .val.armor { color: #d9a44e; }
+    .stat .val.ammo { color: var(--bronze); }
+    .stat .val.speed { color: #8ad4a4; }
+    .stat .val.perf { font-size: 0.76rem; color: #b8e6b9; }
+
+    .settings-bar {
+      width: 100%;
+      max-width: 960px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 7px 12px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .setting-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .setting-group label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    input[type="range"] {
+      width: 96px;
+      accent-color: var(--rust);
+      cursor: pointer;
+    }
+    input[type="checkbox"] {
+      accent-color: var(--rust);
+      cursor: pointer;
+    }
+    .controls {
+      width: 100%;
+      max-width: 960px;
+      background: var(--panel);
+      border: 1px dashed var(--border);
+      border-radius: 4px;
+      padding: 8px 12px;
+      font-size: 0.73rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .controls b { color: var(--text); }
+    #notice {
+      width: 100%;
+      max-width: 960px;
+      min-height: 1.2em;
+      font-size: 0.77rem;
+      color: var(--bronze);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1><span>BLOOD</span>QUAKE</h1>
+      <span class="tag">Pure Blood · BSP29 + MDL · 0-Import Wasm</span>
+    </div>
+    <div class="toolbar">
+      <select id="map-select" title="Select Map (Tab / M to cycle)">
+        <option value="demo">demo</option>
+      </select>
+      <button class="primary" id="btn-open" title="Load Quake 1 pak0.pak">Open .PAK</button>
+      <button id="btn-demo" title="Load built-in deterministic demo level">Demo</button>
+      <button id="btn-sfx" title="Toggle PAK WAV / Synth SFX">SFX: ON</button>
+      <button id="btn-ambient" title="Toggle Dark Ambient Drone">Ambient: ON</button>
+      <button id="btn-fs" title="Toggle Fullscreen 4:3 (F)">Fullscreen</button>
+      <input type="file" id="pak-file" accept=".pak,.PAK" hidden />
+    </div>
+  </header>
+
+  <div class="stage-wrap" id="stage">
+    <canvas id="screen" width="320" height="200"></canvas>
+    <div class="hud-pills">
+      <div class="pill" id="lock-pill">Click canvas for 3D Mouse Look (ESC pauses)</div>
+      <div class="pill audio" id="audio-pill">Click or press any key to unlock Quake Audio</div>
+    </div>
+    <div class="pause-overlay" id="pause-overlay">
+      <h2>PAUSED</h2>
+      <p>Click canvas or press ESC to resume</p>
+    </div>
+    <div class="drop-overlay">Drop Quake 1 .PAK (pak0.pak) anywhere to load</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span class="label">Map</span><span class="val" id="st-map">—</span></div>
+    <div class="stat"><span class="label">Health</span><span class="val hp" id="st-hp">100</span></div>
+    <div class="stat"><span class="label">Armor</span><span class="val armor" id="st-armor">0</span></div>
+    <div class="stat"><span class="label">Weapon / Ammo</span><span class="val ammo" id="st-ammo">25 · SHOTGUN</span></div>
+    <div class="stat"><span class="label">Kills</span><span class="val" id="st-kills">0/0</span></div>
+    <div class="stat"><span class="label">Speed (ups)</span><span class="val speed" id="st-speed">0</span></div>
+    <div class="stat"><span class="label">Engine Perf</span><span class="val perf" id="st-fps">—</span></div>
+  </div>
+
+  <div class="settings-bar">
+    <div class="setting-group">
+      <label for="sens-slider">Mouse Sens <span id="sens-val">1.0x</span></label>
+      <input type="range" id="sens-slider" min="0.2" max="3.0" step="0.1" value="1.0" />
+      <label><input type="checkbox" id="invert-y" /> Invert Y</label>
+      <label for="vol-slider">Vol <span id="vol-val">85%</span></label>
+      <input type="range" id="vol-slider" min="0" max="100" step="5" value="85" />
+    </div>
+    <div class="setting-group">
+      <span>Drag canvas or use Arrow keys to look without Pointer Lock</span>
+    </div>
+  </div>
+
+  <div id="notice">Loading bloodquake.wasm...</div>
+
+  <div class="controls">
+    <div>
+      <b>WASD</b> Move/Air-Strafe · <b>Mouse / Arrows</b> 3D Look · <b>Space</b> Jump/Respawn ·
+      <b>Click / Ctrl</b> Fire · <b>E</b> Use · <b>1–5 / Wheel</b> Weapons · <b>R</b> Restart (dead) ·
+      <b>F</b> Fullscreen · <b>Tab / M</b> Next Map · <b>Esc</b> Pause
+    </div>
+    <div>Drop <code>pak0.pak</code> onto window</div>
+  </div>
+
+  <script type="module">
+    import { BloodQuakeWasm, QuakeAudio, FB_W, FB_H, BTN } from './bloodquake.js';
+
+    const WEAPON_NAMES = {
+      1: 'AXE',
+      2: 'SHOTGUN',
+      3: 'SUPER SG',
+      4: 'NAILGUN',
+      5: 'ROCKET',
+    };
+    const WEAPON_SLOTS = [1, 2, 3, 4, 5];
+
+    const stage = document.getElementById('stage');
+    const canvas = document.getElementById('screen');
+    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+    const img = ctx.createImageData(FB_W, FB_H);
+
+    const lockPill = document.getElementById('lock-pill');
+    const audioPill = document.getElementById('audio-pill');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const notice = document.getElementById('notice');
+    const mapSelect = document.getElementById('map-select');
+    const fileInput = document.getElementById('pak-file');
+    const btnSfx = document.getElementById('btn-sfx');
+    const btnAmbient = document.getElementById('btn-ambient');
+    const btnFs = document.getElementById('btn-fs');
+    const sensSlider = document.getElementById('sens-slider');
+    const sensVal = document.getElementById('sens-val');
+    const invertYBox = document.getElementById('invert-y');
+    const volSlider = document.getElementById('vol-slider');
+    const volVal = document.getElementById('vol-val');
+
+    const elMap = document.getElementById('st-map');
+    const elHp = document.getElementById('st-hp');
+    const elArmor = document.getElementById('st-armor');
+    const elAmmo = document.getElementById('st-ammo');
+    const elKills = document.getElementById('st-kills');
+    const elSpeed = document.getElementById('st-speed');
+    const elFps = document.getElementById('st-fps');
+
+    function readPref(key, fallback) {
+      try {
+        const raw = globalThis.localStorage?.getItem(key);
+        return raw === null || raw === undefined ? fallback : raw;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function writePref(key, val) {
+      try {
+        globalThis.localStorage?.setItem(key, String(val));
+      } catch (_) { /* ignore storage restrictions */ }
+    }
+
+    let mouseSens = Math.max(0.2, Math.min(3.0, parseFloat(readPref('bq.mouseSens', '1.0')) || 1.0));
+    let invertY = readPref('bq.invertY', '0') === '1';
+    let masterVolPct = Math.max(0, Math.min(100, parseInt(readPref('bq.masterVol', '85'), 10)));
+    if (!Number.isFinite(masterVolPct)) masterVolPct = 85;
+
+    sensSlider.value = mouseSens.toFixed(1);
+    sensVal.textContent = `${mouseSens.toFixed(1)}x`;
+    invertYBox.checked = invertY;
+    volSlider.value = String(masterVolPct);
+    volVal.textContent = `${masterVolPct}%`;
+
+    const audio = new QuakeAudio({
+      masterVolume: masterVolPct / 100,
+      onStateChange: () => refreshAudioUi(),
+    });
+
+    let engine = null;
+    let pakLabel = 'demo';
+    let availableMaps = ['demo'];
+    let paused = false;
+    let lastAlive = true;
+    let lastMapName = '';
+    let lastStatusMessage = '';
+    let lastWeaponSlot = 2;
+    let lastOwnedWeapons = (1 << 1) | (1 << 2);
+    let loadGeneration = 0;
+
+    const hudCache = {
+      mapText: '',
+      hpText: '',
+      armorText: '',
+      ammoText: '',
+      killsText: '',
+      speedText: '',
+      fpsText: '',
+    };
+
+    function setNotice(msg) {
+      notice.textContent = msg || '';
+    }
+
+    function refreshAudioUi() {
+      audioPill.classList.toggle('hidden', audio.isUnlocked());
+      btnSfx.textContent = audio.sfxMuted ? 'SFX: OFF' : 'SFX: ON';
+      btnSfx.classList.toggle('off', audio.sfxMuted);
+      btnAmbient.textContent = audio.ambientMuted ? 'Ambient: OFF' : 'Ambient: ON';
+      btnAmbient.classList.toggle('off', audio.ambientMuted);
+    }
+
+    // Synchronous user-gesture unlock (runs in capture phase before any await or pointer lock)
+    function unlockAudio() {
+      audio.unlock();
+      refreshAudioUi();
+    }
+
+    for (const evt of ['pointerdown', 'mousedown', 'click', 'touchstart', 'keydown']) {
+      window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+    }
+
+    function setPaused(nextPaused) {
+      paused = Boolean(nextPaused);
+      pauseOverlay.classList.toggle('visible', paused);
+      if (paused) clearAllInputs();
+    }
+
+    function toggleFullscreen() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      } else if (stage.requestFullscreen) {
+        stage.requestFullscreen().catch(() => {});
+      }
+    }
+
+    function ensureMapOption(mapName) {
+      if (!mapName) return;
+      if (!availableMaps.includes(mapName)) {
+        availableMaps = [...availableMaps, mapName];
+        const opt = document.createElement('option');
+        opt.value = mapName;
+        opt.textContent = mapName;
+        mapSelect.appendChild(opt);
+      }
+    }
+
+    function populateMapSelect(maps, activeMap) {
+      availableMaps = maps && maps.length > 0 ? [...maps] : ['demo'];
+      if (activeMap && !availableMaps.includes(activeMap)) {
+        availableMaps.push(activeMap);
+      }
+      mapSelect.innerHTML = '';
+      for (const name of availableMaps) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === activeMap) opt.selected = true;
+        mapSelect.appendChild(opt);
+      }
+      if (activeMap) {
+        mapSelect.value = activeMap;
+      }
+    }
+
+    function blitPixels(pixels) {
+      img.data.set(pixels);
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function updateStatusHud(st, opts = {}) {
+      if (!st) return;
+      const fromExplicitLoad = Boolean(opts.fromExplicitLoad);
+      const mapName = st.map_name || 'demo';
+      const prevMapName = lastMapName;
+      const mapChanged = mapName !== prevMapName;
+
+      if (mapChanged) {
+        lastMapName = mapName;
+        ensureMapOption(mapName);
+        if (mapSelect.value !== mapName) {
+          // Programmatic value assignment does NOT fire 'change' -> zero redundant reload
+          mapSelect.value = mapName;
+        }
+      }
+
+      const mapText = `${mapName} (${pakLabel})`;
+      if (mapText !== hudCache.mapText) {
+        hudCache.mapText = mapText;
+        elMap.textContent = mapText;
+      }
+
+      // Auto-sync notice on engine-initiated trigger_changelevel (e.g. start -> e1m1)
+      if (mapChanged && prevMapName && !fromExplicitLoad) {
+        const msg = (st.message || '').trim() || `Loaded ${mapName}`;
+        setNotice(msg);
+      }
+
+      const liveMsg = (st.message || '').trim();
+      if (liveMsg !== lastStatusMessage) {
+        lastStatusMessage = liveMsg;
+        if (liveMsg) {
+          setNotice(liveMsg);
+        }
+      }
+
+      lastAlive = st.alive !== false;
+      const hpText = lastAlive ? `${st.health ?? 100}` : 'DEAD (SPACE / R)';
+      if (hpText !== hudCache.hpText) {
+        hudCache.hpText = hpText;
+        elHp.textContent = hpText;
+      }
+
+      const armorText = `${st.armor ?? 0}`;
+      if (armorText !== hudCache.armorText) {
+        hudCache.armorText = armorText;
+        elArmor.textContent = armorText;
+      }
+
+      const wpnSlot = st.weapon ?? 2;
+      lastWeaponSlot = wpnSlot;
+      if (typeof st.owned_weapons === 'number' && st.owned_weapons > 0) {
+        lastOwnedWeapons = st.owned_weapons >>> 0;
+      }
+      const wpnName = WEAPON_NAMES[wpnSlot] || 'WPN';
+      const ammoText = wpnSlot === 1 ? `— · ${wpnName}` : `${st.ammo ?? 0} · ${wpnName}`;
+      if (ammoText !== hudCache.ammoText) {
+        hudCache.ammoText = ammoText;
+        elAmmo.textContent = ammoText;
+      }
+
+      const killsText = `${st.kills ?? 0}/${st.total_monsters ?? 0}`;
+      if (killsText !== hudCache.killsText) {
+        hudCache.killsText = killsText;
+        elKills.textContent = killsText;
+      }
+
+      const speedText = `${Math.round(st.speed ?? 0)}`;
+      if (speedText !== hudCache.speedText) {
+        hudCache.speedText = speedText;
+        elSpeed.textContent = speedText;
+      }
+    }
+
+    function loadPakData(bytes, label) {
+      if (!engine) return false;
+      try {
+        const t0 = performance.now();
+        const { pixels, status, maps } = engine.loadPak(bytes);
+        const ms = performance.now() - t0;
+        pakLabel = label;
+        accumMs = 0;
+        lastTs = performance.now();
+        lastStatusMessage = '';
+        clearAllInputs();
+        setPaused(false);
+        const { wavCount } = audio.loadPak(bytes);
+        populateMapSelect(maps, status.map_name);
+        blitPixels(pixels);
+        updateStatusHud(status, { fromExplicitLoad: true });
+        const sfxInfo = wavCount > 0 ? `${wavCount} PAK WAVs` : 'Synth SFX';
+        setNotice(`Loaded ${label} (${status.map_name}, ${maps.length} map${maps.length === 1 ? '' : 's'}) in ${ms.toFixed(1)}ms · ${sfxInfo}`);
+        return true;
+      } catch (err) {
+        setNotice(`Error loading ${label}: ${err.message}`);
+        return false;
+      }
+    }
+
+    function switchMap(mapName, opts = {}) {
+      if (!engine || !engine.isActive()) return;
+      try {
+        const t0 = performance.now();
+        const { pixels, status } = engine.loadMap(mapName);
+        const ms = performance.now() - t0;
+        lastStatusMessage = '';
+        clearAllInputs();
+        setPaused(false);
+        blitPixels(pixels);
+        updateStatusHud(status, { fromExplicitLoad: true });
+        const verb = opts.isRestart ? 'Restarted' : 'Loaded';
+        setNotice(`${verb} ${status.map_name} in ${ms.toFixed(1)}ms`);
+      } catch (err) {
+        setNotice(`Failed to load map '${mapName}': ${err.message}`);
+      }
+    }
+
+    function cycleMap() {
+      if (availableMaps.length <= 1) return;
+      const curIdx = availableMaps.indexOf(mapSelect.value);
+      const next = availableMaps[(curIdx + 1) % availableMaps.length];
+      switchMap(next);
+    }
+
+    function cycleWeapon(dir) {
+      if (!engine || !engine.isActive() || paused || !lastAlive) return;
+      const owned = WEAPON_SLOTS.filter((slot) => (lastOwnedWeapons & (1 << slot)) !== 0);
+      if (owned.length <= 1) return;
+      const cur = queuedWeapon || lastWeaponSlot;
+      let idx = owned.indexOf(cur);
+      if (idx < 0) idx = 0;
+      const nextIdx = (idx + (dir > 0 ? 1 : -1) + owned.length) % owned.length;
+      queuedWeapon = owned[nextIdx];
+    }
+
+    // SOCD-safe WASD input + 3D mouse-look accumulator (yaw + pitch)
+    const keys = new Set();
+    let mouseDown = false;
+    let dragLooking = false;
+    let lastDragX = 0;
+    let lastDragY = 0;
+
+    let queuedButtons = 0;
+    let queuedWeapon = 0;
+    let pendingYawMrad = 0;
+    let pendingPitchMrad = 0;
+    let ignoreMouseUntil = 0;
+    let ignoreMouseEvents = 0;
+    let wheelAccum = 0;
+    let lastWheelSwitchMs = 0;
+
+    // SOCD last-input-wins trackers
+    let lastFwdBit = 0;
+    let lastSideBit = 0;
+    let lastTurnBit = 0;
+    let lastLookBit = 0;
+
+    const BASE_SENS_MRAD_PER_PX = 2.4;
+    const MAX_DELTA_MRAD = 1800;
+    const MAX_MOUSE_SPIKE_PX = 250;
+
+    function clearAllInputs() {
+      keys.clear();
+      mouseDown = false;
+      dragLooking = false;
+      queuedButtons = 0;
+      queuedWeapon = 0;
+      pendingYawMrad = 0;
+      pendingPitchMrad = 0;
+      wheelAccum = 0;
+      lastFwdBit = 0;
+      lastSideBit = 0;
+      lastTurnBit = 0;
+      lastLookBit = 0;
+    }
+
+    function blurFocusedControl() {
+      const el = document.activeElement;
+      if (el instanceof HTMLButtonElement || el instanceof HTMLSelectElement || el instanceof HTMLInputElement) {
+        el.blur();
+      }
+    }
+
+    function codeToBit(code) {
+      switch (code) {
+        case 'KeyW': return BTN.FWD;
+        case 'KeyS': return BTN.BACK;
+        case 'KeyA': return BTN.LEFT;
+        case 'KeyD': return BTN.RIGHT;
+        case 'ArrowLeft': return BTN.TURN_LEFT;
+        case 'ArrowRight': return BTN.TURN_RIGHT;
+        case 'ArrowUp': return BTN.LOOK_UP;
+        case 'ArrowDown': return BTN.LOOK_DOWN;
+        case 'Space': return BTN.JUMP;
+        case 'KeyE': return BTN.USE;
+        case 'ControlLeft':
+        case 'ControlRight': return BTN.FIRE;
+        case 'ShiftLeft':
+        case 'ShiftRight': return BTN.RUN;
+        default: return 0;
+      }
+    }
+
+    function codeToWeapon(code) {
+      switch (code) {
+        case 'Digit1': return 1;
+        case 'Digit2': return 2;
+        case 'Digit3': return 3;
+        case 'Digit4': return 4;
+        case 'Digit5': return 5;
+        default: return 0;
+      }
+    }
+
+    const PREVENT_CODES = new Set([
+      'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab',
+    ]);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.altKey) {
+        clearAllInputs();
+        return;
+      }
+
+      if (PREVENT_CODES.has(e.code)) {
+        e.preventDefault();
+        blurFocusedControl();
+      }
+
+      if (e.code === 'Escape' && !e.repeat) {
+        if (document.pointerLockElement === canvas) {
+          document.exitPointerLock?.();
+        } else {
+          setPaused(!paused);
+        }
+        return;
+      }
+
+      if ((e.code === 'Tab' || e.code === 'KeyM') && !e.repeat) {
+        e.preventDefault();
+        blurFocusedControl();
+        cycleMap();
+        return;
+      }
+
+      if (e.code === 'KeyF' && !e.repeat) {
+        e.preventDefault();
+        blurFocusedControl();
+        toggleFullscreen();
+        return;
+      }
+
+      if (e.code === 'KeyR' && !e.repeat && !lastAlive) {
+        e.preventDefault();
+        blurFocusedControl();
+        switchMap(lastMapName || mapSelect.value || 'demo', { isRestart: true });
+        return;
+      }
+
+      const wpn = codeToWeapon(e.code);
+      if (wpn && !e.repeat) {
+        blurFocusedControl();
+        queuedWeapon = wpn;
+        return;
+      }
+
+      const bit = codeToBit(e.code);
+      if (bit) {
+        blurFocusedControl();
+        keys.add(e.code);
+        if (bit & (BTN.JUMP | BTN.FIRE | BTN.USE)) {
+          queuedButtons |= bit;
+        }
+        if (!e.repeat) {
+          if (bit === BTN.FWD || bit === BTN.BACK) lastFwdBit = bit;
+          if (bit === BTN.LEFT || bit === BTN.RIGHT) lastSideBit = bit;
+          if (bit === BTN.TURN_LEFT || bit === BTN.TURN_RIGHT) lastTurnBit = bit;
+          if (bit === BTN.LOOK_UP || bit === BTN.LOOK_DOWN) lastLookBit = bit;
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Meta' || e.key === 'Alt') {
+        clearAllInputs();
+        return;
+      }
+      keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', clearAllInputs);
+    window.addEventListener('pagehide', clearAllInputs);
+    document.addEventListener('fullscreenchange', () => {
+      clearAllInputs();
+      btnFs.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearAllInputs();
+    });
+    document.addEventListener('pointerlockerror', () => {
+      mouseDown = false;
+      dragLooking = false;
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      mouseDown = false;
+      dragLooking = false;
+    });
+
+    canvas.addEventListener('click', () => {
+      blurFocusedControl();
+      if (paused) setPaused(false);
+      if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+        try {
+          const p = canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) { /* fallback drag look still works */ }
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === canvas;
+      lockPill.textContent = locked
+        ? '3D Mouse Look ACTIVE (ESC releases)'
+        : 'Click canvas for 3D Mouse Look (ESC pauses)';
+      lockPill.classList.toggle('locked', locked);
+      pendingYawMrad = 0;
+      pendingPitchMrad = 0;
+      ignoreMouseUntil = performance.now() + 80;
+      ignoreMouseEvents = locked ? 2 : 0;
+      if (locked) {
+        blurFocusedControl();
+        setPaused(false);
+      } else {
+        clearAllInputs();
+      }
+    });
+
+    function accumulateMouseDelta(dx, dy) {
+      if (paused || !lastAlive) return;
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      // macOS / Chrome pointer-lock spike guard: drop bogus single-event jumps > 250px
+      if (Math.abs(dx) > MAX_MOUSE_SPIKE_PX || Math.abs(dy) > MAX_MOUSE_SPIKE_PX) return;
+      const scale = BASE_SENS_MRAD_PER_PX * mouseSens;
+      // Quake yaw: +CCW (left), -CW (right); pitch: +down, -up
+      pendingYawMrad += -dx * scale;
+      pendingPitchMrad += (invertY ? -dy : dy) * scale;
+    }
+
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === canvas) {
+        if (ignoreMouseEvents > 0) {
+          ignoreMouseEvents--;
+          return;
+        }
+        if (performance.now() < ignoreMouseUntil) return;
+        accumulateMouseDelta(e.movementX || 0, e.movementY || 0);
+      } else if (dragLooking) {
+        const dx = e.clientX - lastDragX;
+        const dy = e.clientY - lastDragY;
+        lastDragX = e.clientX;
+        lastDragY = e.clientY;
+        accumulateMouseDelta(dx * 1.4, dy * 1.4);
+      }
+    });
+
+    function handleWeaponWheel(e) {
+      const overStage = stage.contains(e.target);
+      const locked = document.pointerLockElement === canvas;
+      if (!locked && !overStage) return;
+      e.preventDefault();
+      if (paused || !lastAlive || !Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+
+      const now = performance.now();
+      if (now - lastWheelSwitchMs < 85) return;
+      wheelAccum += e.deltaY;
+      if (Math.abs(wheelAccum) >= 24) {
+        const dir = wheelAccum > 0 ? 1 : -1;
+        wheelAccum = 0;
+        lastWheelSwitchMs = now;
+        cycleWeapon(dir);
+      }
+    }
+
+    window.addEventListener('wheel', handleWeaponWheel, { passive: false });
+
+    canvas.addEventListener('mousedown', (e) => {
+      blurFocusedControl();
+      if (paused) setPaused(false);
+      if (e.button === 0) {
+        mouseDown = true;
+        queuedButtons |= BTN.FIRE;
+        if (document.pointerLockElement !== canvas) {
+          dragLooking = true;
+          lastDragX = e.clientX;
+          lastDragY = e.clientY;
+        }
+      } else if (e.button === 2) {
+        dragLooking = true;
+        lastDragX = e.clientX;
+        lastDragY = e.clientY;
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) mouseDown = false;
+      dragLooking = false;
+    });
+
+    // Settings controls
+    sensSlider.addEventListener('input', () => {
+      mouseSens = Math.max(0.2, Math.min(3.0, parseFloat(sensSlider.value) || 1.0));
+      sensVal.textContent = `${mouseSens.toFixed(1)}x`;
+      writePref('bq.mouseSens', mouseSens.toFixed(1));
+    });
+    sensSlider.addEventListener('change', () => sensSlider.blur());
+
+    invertYBox.addEventListener('change', () => {
+      invertY = invertYBox.checked;
+      writePref('bq.invertY', invertY ? '1' : '0');
+      invertYBox.blur();
+    });
+
+    volSlider.addEventListener('input', () => {
+      const pct = Math.max(0, Math.min(100, parseInt(volSlider.value, 10) || 0));
+      volVal.textContent = `${pct}%`;
+      audio.setMasterVolume(pct / 100);
+      writePref('bq.masterVol', pct);
+    });
+    volSlider.addEventListener('change', () => volSlider.blur());
+
+    // Toolbar controls
+    mapSelect.addEventListener('change', () => {
+      blurFocusedControl();
+      switchMap(mapSelect.value);
+    });
+    btnSfx.addEventListener('click', () => {
+      btnSfx.blur();
+      audio.toggleSfxMute();
+    });
+    btnAmbient.addEventListener('click', () => {
+      btnAmbient.blur();
+      audio.toggleAmbientMute();
+    });
+    btnFs.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      toggleFullscreen();
+    });
+    document.getElementById('btn-demo').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      loadGeneration++;
+      loadPakData(null, 'demo');
+    });
+    document.getElementById('btn-open').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const gen = ++loadGeneration;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      fileInput.value = '';
+      if (gen !== loadGeneration) return;
+      loadPakData(bytes, file.name);
+    });
+
+    // Drag-and-drop .pak anywhere on window
+    let dragDepth = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragDepth++;
+      document.body.classList.add('dragging');
+    });
+    window.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) document.body.classList.remove('dragging');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      document.body.classList.remove('dragging');
+      blurFocusedControl();
+      unlockAudio();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      const gen = ++loadGeneration;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (gen !== loadGeneration) return;
+      loadPakData(bytes, file.name);
+    });
+
+    function buildTickInput() {
+      let buttons = queuedButtons;
+      queuedButtons = 0;
+      for (const code of keys) {
+        buttons |= codeToBit(code);
+      }
+      if (mouseDown) buttons |= BTN.FIRE;
+
+      // SOCD last-input-wins resolution for all opposing axes
+      if ((buttons & BTN.FWD) && (buttons & BTN.BACK) && lastFwdBit) {
+        buttons = (buttons & ~(BTN.FWD | BTN.BACK)) | lastFwdBit;
+      }
+      if ((buttons & BTN.LEFT) && (buttons & BTN.RIGHT) && lastSideBit) {
+        buttons = (buttons & ~(BTN.LEFT | BTN.RIGHT)) | lastSideBit;
+      }
+      if ((buttons & BTN.TURN_LEFT) && (buttons & BTN.TURN_RIGHT) && lastTurnBit) {
+        buttons = (buttons & ~(BTN.TURN_LEFT | BTN.TURN_RIGHT)) | lastTurnBit;
+      }
+      if ((buttons & BTN.LOOK_UP) && (buttons & BTN.LOOK_DOWN) && lastLookBit) {
+        buttons = (buttons & ~(BTN.LOOK_UP | BTN.LOOK_DOWN)) | lastLookBit;
+      }
+
+      const moveFwd = (buttons & BTN.FWD) ? 100 : ((buttons & BTN.BACK) ? -100 : 0);
+      const moveSide = (buttons & BTN.RIGHT) ? 100 : ((buttons & BTN.LEFT) ? -100 : 0);
+
+      let yawMrad = 0;
+      let pitchMrad = 0;
+      if (lastAlive) {
+        const cy = Math.max(-MAX_DELTA_MRAD, Math.min(MAX_DELTA_MRAD, pendingYawMrad));
+        yawMrad = Math.round(cy);
+        pendingYawMrad -= yawMrad;
+
+        const cp = Math.max(-MAX_DELTA_MRAD, Math.min(MAX_DELTA_MRAD, pendingPitchMrad));
+        pitchMrad = Math.round(cp);
+        pendingPitchMrad -= pitchMrad;
+
+        // Keyboard arrow fallback look (converted directly into mrad deltas so we never double-apply)
+        if (buttons & BTN.TURN_LEFT) yawMrad += 38;
+        if (buttons & BTN.TURN_RIGHT) yawMrad -= 38;
+        if (buttons & BTN.LOOK_UP) pitchMrad -= 26;
+        if (buttons & BTN.LOOK_DOWN) pitchMrad += 26;
+      } else {
+        pendingYawMrad = 0;
+        pendingPitchMrad = 0;
+      }
+      buttons &= ~(BTN.TURN_LEFT | BTN.TURN_RIGHT | BTN.LOOK_UP | BTN.LOOK_DOWN);
+
+      const weaponSlot = queuedWeapon;
+      queuedWeapon = 0;
+
+      return { buttons: buttons >>> 0, moveFwd, moveSide, yawMrad, pitchMrad, weaponSlot };
+    }
+
+    // Fixed 60 Hz deterministic tick (dt_ms = 16) + rAF render loop
+    const STEP_MS = 16;
+    let lastTs = performance.now();
+    let accumMs = 0;
+    let fpsFrames = 0;
+    let fpsStamp = lastTs;
+    let displayFps = 60;
+    let emaRenderMs = 2.0;
+    let lastPerfTs = lastTs;
+
+    function tickLoop(now) {
+      const dt = Math.min(Math.max(0, now - lastTs), 100);
+      lastTs = now;
+
+      fpsFrames++;
+      if (now - fpsStamp >= 250) {
+        displayFps = Math.round((fpsFrames * 1000) / (now - fpsStamp));
+        fpsFrames = 0;
+        fpsStamp = now;
+      }
+
+      if (engine && engine.isActive() && !paused) {
+        accumMs += dt;
+        let steps = 0;
+        while (accumMs >= STEP_MS && steps < 4) {
+          const inp = buildTickInput();
+          engine.setInput(inp.buttons, inp.moveFwd, inp.moveSide, inp.yawMrad, inp.pitchMrad, inp.weaponSlot);
+          const sfxEvents = engine.step(STEP_MS);
+          if (sfxEvents.length > 0) audio.playEvents(sfxEvents);
+          accumMs -= STEP_MS;
+          steps++;
+        }
+        if (accumMs > STEP_MS * 4) accumMs = 0;
+
+        const t0 = performance.now();
+        const pixels = engine.render();
+        const renderMs = performance.now() - t0;
+        emaRenderMs = emaRenderMs * 0.88 + renderMs * 0.12;
+        blitPixels(pixels);
+
+        if (steps > 0) {
+          updateStatusHud(engine.status());
+        }
+
+        if (now - lastPerfTs >= 250) {
+          lastPerfTs = now;
+          const fpsText = `${displayFps} FPS · ${emaRenderMs.toFixed(2)}ms`;
+          if (fpsText !== hudCache.fpsText) {
+            hudCache.fpsText = fpsText;
+            elFps.textContent = fpsText;
+          }
+        }
+      }
+
+      requestAnimationFrame(tickLoop);
+    }
+
+    // Boot sequence: load zero-import Wasm -> try optional ./assets/pak0.pak -> fallback to demo
+    async function boot() {
+      try {
+        engine = await BloodQuakeWasm.load('./bloodquake.wasm');
+      } catch (err) {
+        setNotice(`Failed to load ./bloodquake.wasm: ${err.message}`);
+        return;
+      }
+
+      const gen = ++loadGeneration;
+      // Start immediately in built-in demo map so first frame renders with zero latency
+      const initRes = engine.init(null);
+      populateMapSelect(initRes.maps, initRes.status.map_name);
+      blitPixels(initRes.pixels);
+      updateStatusHud(initRes.status, { fromExplicitLoad: true });
+      setNotice(`Ready in built-in demo map (${initRes.status.map_name}) · Drop pak0.pak to play Quake 1`);
+      refreshAudioUi();
+
+      requestAnimationFrame(tickLoop);
+
+      // Silently probe ./assets/pak0.pak if hosted alongside (no error if 404)
+      try {
+        const res = await fetch('./assets/pak0.pak');
+        if (gen === loadGeneration && res.ok) {
+          const buf = new Uint8Array(await res.arrayBuffer());
+          if (
+            gen === loadGeneration &&
+            buf.length >= 12 &&
+            buf[0] === 0x50 && buf[1] === 0x41 && buf[2] === 0x43 && buf[3] === 0x4b
+          ) {
+            loadPakData(buf, 'pak0.pak');
+          }
+        }
+      } catch (_) {
+        // Optional pak0.pak not present — staying in demo mode
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
