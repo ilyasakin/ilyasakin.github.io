@@ -139,13 +139,13 @@ export class BloodyWasmHost {
       bytes = new Uint8Array(await resp.arrayBuffer());
     }
 
-    const module = await WebAssembly.compile(bytes);
-    const imports = WebAssembly.Module.imports(module);
+    const wasmMod = await WebAssembly.compile(bytes);
+    const imports = WebAssembly.Module.imports(wasmMod);
     if (imports.length !== 0) {
       throw new Error(`Expected 0 imports in bloodywasm.wasm, found ${imports.length}`);
     }
 
-    const instance = await WebAssembly.instantiate(module, {});
+    const instance = await WebAssembly.instantiate(wasmMod, {});
     const e = instance.exports;
     if (
       !(e.memory instanceof WebAssembly.Memory) ||
@@ -158,7 +158,7 @@ export class BloodyWasmHost {
     if (typeof e.__wasm_call_ctors === 'function') {
       e.__wasm_call_ctors();
     }
-    return new BloodyWasmHost(instance, module, bytes.byteLength, performance.now() - t0);
+    return new BloodyWasmHost(instance, wasmMod, bytes.byteLength, performance.now() - t0);
   }
 
   get abiVersion() {
