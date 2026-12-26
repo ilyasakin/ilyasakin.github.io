@@ -540,7 +540,7 @@ class DoomMusicSequencer {
     this.guitarIn.gain.value = 0.72;
     this.guitarDrive = ctx.createWaveShaper();
     this.guitarDrive.curve = makeDistortionCurve(14);
-    this.guitarDrive.oversample = '2x';
+    this.guitarDrive.oversample = 'none';
     this.guitarCabLow = ctx.createBiquadFilter();
     this.guitarCabLow.type = 'lowpass';
     this.guitarCabLow.frequency.value = 3100;
@@ -569,7 +569,24 @@ class DoomMusicSequencer {
     this.drumBus.gain.value = 0.92;
     this.drumBus.connect(this.dest);
 
-    this.maxVoices = 32;
+    // Pre-allocated per-channel stereo panners (avoids allocating StereoPannerNode per note!)
+    this.chGuitarPanners = [];
+    this.chCleanPanners = [];
+    for (let i = 0; i < 16; i++) {
+      if (ctx.createStereoPanner) {
+        const gp = ctx.createStereoPanner();
+        gp.connect(this.guitarIn);
+        this.chGuitarPanners.push(gp);
+        const cp = ctx.createStereoPanner();
+        cp.connect(this.cleanBus);
+        this.chCleanPanners.push(cp);
+      } else {
+        this.chGuitarPanners.push(this.guitarIn);
+        this.chCleanPanners.push(this.cleanBus);
+      }
+    }
+
+    this.maxVoices = 24;
     this.voices = [];
     this.channels = this._makeChannels();
 
@@ -579,8 +596,9 @@ class DoomMusicSequencer {
     this.timerId = null;
     this.eventIdx = 0;
     this.loopStartTime = 0;
-    this.lookaheadSec = 0.14;
-    this.scheduleIntervalMs = 25;
+    this.lookaheadSec = 0.35;
+    this.scheduleIntervalMs = 40;
+    this.lastScheduleMs = 0;
   }
 
   _makeChannels() {
@@ -598,8 +616,31 @@ class DoomMusicSequencer {
     return arr;
   }
 
-  _resetChannels() {
+  _resetChannelsAt(t = this.ctx.currentTime) {
     this.channels = this._makeChannels();
+    for (let i = 0; i < 16; i++) {
+      const gp = this.chGuitarPanners[i];
+      const cp = this.chCleanPanners[i];
+      if (gp && gp.pan) {
+        if (typeof gp.pan.cancelScheduledValues === 'function') gp.pan.cancelScheduledValues(t);
+        gp.pan.setValueAtTime(0, t);
+      }
+      if (cp && cp.pan) {
+        if (typeof cp.pan.cancelScheduledValues === 'function') cp.pan.cancelScheduledValues(t);
+        cp.pan.setValueAtTime(0, t);
+      }
+    }
+  }
+
+  _resetChannels() {
+    this._resetChannelsAt(this.ctx.currentTime);
+  }
+
+  pump(nowMs) {
+    if (!this.playing) return;
+    if (nowMs - this.lastScheduleMs >= 30) {
+      this._schedule();
+    }
   }
 
   loadAndPlay(track, trackName) {
@@ -607,9 +648,9 @@ class DoomMusicSequencer {
     this.track = track;
     this.trackName = trackName;
     if (!track || !track.events || track.events.length === 0) return;
-    this._resetChannels();
     this.eventIdx = 0;
     this.loopStartTime = this.ctx.currentTime + 0.04;
+    this._resetChannelsAt(this.loopStartTime);
     this.playing = true;
     this._schedule();
     this.timerId = setInterval(() => this._schedule(), this.scheduleIntervalMs);
@@ -626,13 +667,20 @@ class DoomMusicSequencer {
       this._killVoiceNow(v, now);
     }
     this.voices.length = 0;
+    this._resetChannelsAt(now);
   }
 
   _schedule() {
     if (!this.playing || !this.track) return;
+    this.lastScheduleMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (this.ctx.state !== 'running') {
-      // Hold timeline while suspended so we don't fire a storm of catch-up events
-      this.loopStartTime = this.ctx.currentTime + 0.05;
+      // Hold timeline while suspended/interrupted so we don't fire a storm of catch-up events
+      const now = this.ctx.currentTime;
+      if (this.eventIdx !== 0 || this.voices.length > 0) {
+        this._allNotesOff(now);
+        this._resetChannelsAt(now);
+      }
+      this.loopStartTime = now + 0.06;
       this.eventIdx = 0;
       return;
     }
@@ -640,9 +688,10 @@ class DoomMusicSequencer {
     const now = this.ctx.currentTime;
     // If tab was backgrounded and loopStartTime fell far behind, re-anchor cleanly
     if (now - (this.loopStartTime + this.track.durationSec) > 0.5) {
-      this.loopStartTime = now + 0.04;
+      this.loopStartTime = now + 0.06;
       this.eventIdx = 0;
       this._allNotesOff(now);
+      this._resetChannelsAt(now);
     }
 
     const horizon = now + this.lookaheadSec;
@@ -655,6 +704,7 @@ class DoomMusicSequencer {
         this.loopStartTime += this.track.durationSec;
         this.eventIdx = 0;
         this._allNotesOff(this.loopStartTime);
+        this._resetChannelsAt(this.loopStartTime);
         continue;
       }
 
@@ -663,12 +713,13 @@ class DoomMusicSequencer {
       if (evTime > horizon) break;
 
       this.eventIdx++;
-      const t = Math.max(now + 0.002, evTime);
+      const t = Math.max(now + 0.005, evTime);
 
       if (ev.type === 'end') {
         this.loopStartTime += Math.max(0.1, ev.timeSec || this.track.durationSec);
         this.eventIdx = 0;
         this._allNotesOff(t);
+        this._resetChannelsAt(t);
         continue;
       }
 
@@ -695,8 +746,13 @@ class DoomMusicSequencer {
       ch.program = ev.patch;
     } else if (ev.type === 'controller') {
       if (ev.controller === 3) ch.volume = ev.value / 127;
-      else if (ev.controller === 4) ch.pan = Math.max(-1, Math.min(1, (ev.value - 64) / 64));
-      else if (ev.controller === 5) ch.expression = ev.value / 127;
+      else if (ev.controller === 4) {
+        ch.pan = Math.max(-1, Math.min(1, (ev.value - 64) / 64));
+        const gp = this.chGuitarPanners[ev.channel];
+        const cp = this.chCleanPanners[ev.channel];
+        if (gp && gp.pan) gp.pan.setValueAtTime(ch.pan, t);
+        if (cp && cp.pan) cp.pan.setValueAtTime(ch.pan, t);
+      } else if (ev.controller === 5) ch.expression = ev.value / 127;
       else if (ev.controller === 8) {
         ch.sustain = ev.value >= 64;
         if (!ch.sustain) {
@@ -730,6 +786,22 @@ class DoomMusicSequencer {
         ch.pan = 0;
         ch.pitchBendSemitones = 0;
         ch.sustain = false;
+        const gp = this.chGuitarPanners[ev.channel];
+        const cp = this.chCleanPanners[ev.channel];
+        if (gp && gp.pan) gp.pan.setValueAtTime(0, t);
+        if (cp && cp.pan) cp.pan.setValueAtTime(0, t);
+        for (const v of this.voices) {
+          if (v.channel !== ev.channel) continue;
+          if (v.sustained) {
+            this._releaseVoice(v, t);
+          } else if (!v.released) {
+            for (const item of v.oscs) {
+              try {
+                item.osc.frequency.setValueAtTime(item.baseFreq, t);
+              } catch (_) { /* ignore */ }
+            }
+          }
+        }
       }
     } else if (ev.type === 'noteOn') {
       if (ev.channel === 15) {
@@ -757,14 +829,24 @@ class DoomMusicSequencer {
     }
   }
 
+  _holdGainAt(param, t) {
+    if (typeof param.cancelAndHoldAtTime === 'function') {
+      param.cancelAndHoldAtTime(t);
+    } else {
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(Math.max(0.0001, param.value), t);
+    }
+  }
+
   _releaseVoice(v, t, overrideRel = null) {
     if (v.released) return;
     v.released = true;
     const rel = overrideRel !== null ? overrideRel : v.releaseSec;
+    const fadeSec = Math.max(0.012, rel);
     try {
-      v.env.gain.cancelScheduledValues(t);
-      v.env.gain.setTargetAtTime(0.0001, t, Math.max(0.004, rel * 0.35));
-      const stopAt = t + rel + 0.04;
+      this._holdGainAt(v.env.gain, t);
+      v.env.gain.linearRampToValueAtTime(0.0001, t + fadeSec);
+      const stopAt = t + fadeSec + 0.015;
       v.endAt = stopAt;
       for (const item of v.oscs) {
         item.osc.stop(stopAt);
@@ -776,12 +858,12 @@ class DoomMusicSequencer {
 
   _killVoiceNow(v, t) {
     v.released = true;
-    v.endAt = t + 0.015;
+    v.endAt = t + 0.018;
     try {
-      v.env.gain.cancelScheduledValues(t);
-      v.env.gain.setTargetAtTime(0.0001, t, 0.004);
+      this._holdGainAt(v.env.gain, t);
+      v.env.gain.linearRampToValueAtTime(0.0001, t + 0.012);
       for (const item of v.oscs) {
-        item.osc.stop(t + 0.02);
+        item.osc.stop(t + 0.016);
       }
     } catch (_) { /* ignore */ }
   }
@@ -988,31 +1070,42 @@ class DoomMusicSequencer {
     const g2 = this.ctx.createGain();
     g2.gain.value = spec.mix2;
 
-    const filt = this.ctx.createBiquadFilter();
-    filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(spec.filterPeakHz, t);
-    filt.frequency.exponentialRampToValueAtTime(Math.max(120, spec.filterHz), t + spec.decay);
-    filt.Q.value = spec.bus === 'guitar' ? 1.2 : 0.8;
-
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
     env.gain.linearRampToValueAtTime(amp, t + spec.attack);
     env.gain.exponentialRampToValueAtTime(Math.max(0.0002, amp * spec.sustain), t + spec.attack + spec.decay);
 
-    osc1.connect(filt);
-    osc2.connect(g2);
-    g2.connect(filt);
-    filt.connect(env);
-
-    const targetBus = spec.bus === 'guitar' ? this.guitarIn : this.cleanBus;
-    if (this.ctx.createStereoPanner && Math.abs(ch.pan) > 0.05) {
-      const panner = this.ctx.createStereoPanner();
-      panner.pan.setValueAtTime(ch.pan, t);
-      env.connect(panner);
-      panner.connect(targetBus);
+    let filt = null;
+    if (spec.bus === 'guitar') {
+      // Guitar bus already has shared cabinet mid/lowpass filters — skip redundant per-note BiquadFilter
+      osc1.connect(env);
+      osc2.connect(g2);
+      g2.connect(env);
     } else {
-      env.connect(targetBus);
+      filt = this.ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(spec.filterPeakHz, t);
+      filt.frequency.exponentialRampToValueAtTime(Math.max(120, spec.filterHz), t + spec.decay);
+      filt.Q.value = 0.8;
+      osc1.connect(filt);
+      osc2.connect(g2);
+      g2.connect(filt);
+      filt.connect(env);
     }
+
+    const targetBus = spec.bus === 'guitar' ? this.chGuitarPanners[channel] : this.chCleanPanners[channel];
+    env.connect(targetBus);
+
+    // Disconnect dead voice nodes immediately on end so the audio thread stays lean
+    osc1.onended = () => {
+      try {
+        osc1.disconnect();
+        osc2.disconnect();
+        g2.disconnect();
+        if (filt) filt.disconnect();
+        env.disconnect();
+      } catch (_) { /* ignore */ }
+    };
 
     const maxDur = 6.0;
     osc1.start(t);
@@ -1046,10 +1139,12 @@ class DoomMusicSequencer {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(148, t);
       osc.frequency.exponentialRampToValueAtTime(42, t + 0.095);
-      g.gain.setValueAtTime(gain * 1.15, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain * 1.15, t + 0.002);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       osc.connect(g);
       g.connect(this.drumBus);
+      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
       osc.start(t);
       osc.stop(t + 0.18);
       // Punchy beater click
@@ -1065,10 +1160,12 @@ class DoomMusicSequencer {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(195, t);
       osc.frequency.exponentialRampToValueAtTime(115, t + 0.07);
-      g.gain.setValueAtTime(gain * 0.65, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain * 0.65, t + 0.002);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
       osc.connect(g);
       g.connect(this.drumBus);
+      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
       osc.start(t);
       osc.stop(t + 0.13);
       return;
@@ -1090,10 +1187,12 @@ class DoomMusicSequencer {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f0, t);
       osc.frequency.exponentialRampToValueAtTime(f0 * 0.58, t + 0.18);
-      g.gain.setValueAtTime(gain * 0.85, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain * 0.85, t + 0.002);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
       osc.connect(g);
       g.connect(this.drumBus);
+      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
       osc.start(t);
       osc.stop(t + 0.24);
       return;
@@ -1125,11 +1224,13 @@ class DoomMusicSequencer {
     filt.frequency.setValueAtTime(freq, t);
     filt.Q.value = q;
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(Math.max(0.0001, gainPeak), t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, gainPeak), t + 0.0015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filt);
     filt.connect(g);
     g.connect(this.drumBus);
+    src.onended = () => { try { src.disconnect(); filt.disconnect(); g.disconnect(); } catch (_) {} };
     src.start(t);
     src.stop(t + dur + 0.02);
   }
@@ -1142,7 +1243,9 @@ class DoomMusicSequencer {
  * - Independent Music (`N`) and SFX (`M`) toggles
  */
 export class DoomAudio {
-  constructor() {
+  constructor(options = {}) {
+    this._contextFactory = options.contextFactory || null;
+    this.onStateChange = options.onStateChange || null;
     this.ctx = null;
     this.masterComp = null;
     this.sfxGain = null;
@@ -1153,6 +1256,11 @@ export class DoomAudio {
     this.sfxMuted = false;
     this.musicMuted = false;
     this.unlocked = false;
+
+    this.sfxDebounceMs = options.sfxDebounceMs ?? 30;
+    this.maxSfxVoices = options.maxSfxVoices ?? 12;
+    this._lastSfxTime = new Map();
+    this._activeSfxVoices = [];
 
     this.musicLumps = new Map();
     this.parsedTracks = new Map();
@@ -1190,6 +1298,7 @@ export class DoomAudio {
     if (this.sequencer) {
       this.sequencer.stop();
     }
+    this._lastSfxTime.clear();
     this.musicLumps.clear();
     this.parsedTracks.clear();
     this.sfxRawLumps.clear();
@@ -1210,11 +1319,50 @@ export class DoomAudio {
     }
   }
 
+  _handleContextStateChange() {
+    if (!this.ctx) return;
+    const st = this.ctx.state;
+    if (st === 'running') {
+      this.unlocked = true;
+      this._ensureMusicPlaying();
+    } else if (st === 'interrupted') {
+      // Safari / macOS audio interruption (sleep/wake, AirPods switch, background tab)
+      if (this.unlocked && typeof this.ctx.resume === 'function') {
+        this.ctx.resume().then(() => {
+          if (this.ctx && this.ctx.state === 'running') {
+            this.unlocked = true;
+            this._ensureMusicPlaying();
+          }
+          if (typeof this.onStateChange === 'function') this.onStateChange(this.ctx?.state || st);
+        }).catch(() => {});
+      }
+    }
+    if (typeof this.onStateChange === 'function') {
+      this.onStateChange(st);
+    }
+  }
+
   unlock() {
     if (!this.ctx) {
-      const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
-      if (!AC) return false;
-      this.ctx = new AC();
+      if (this._contextFactory) {
+        this.ctx = this._contextFactory();
+      } else {
+        const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+        if (!AC) return false;
+        try {
+          // 'playback' gives CoreAudio/OS mixer a deeper glitch-free buffer (~10-20ms)
+          // preventing underrun crackles under light/moderate load
+          this.ctx = new AC({ latencyHint: 'playback' });
+        } catch (_) {
+          this.ctx = new AC();
+        }
+      }
+
+      if (typeof this.ctx.addEventListener === 'function') {
+        this.ctx.addEventListener('statechange', () => this._handleContextStateChange());
+      } else {
+        this.ctx.onstatechange = () => this._handleContextStateChange();
+      }
 
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -12;
@@ -1248,12 +1396,15 @@ export class DoomAudio {
       this.sequencer = new DoomMusicSequencer(this.ctx, this.musicGain, this.noiseBuf);
     }
 
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
       this.ctx.resume().then(() => {
-        this.unlocked = true;
-        this._ensureMusicPlaying();
+        if (this.ctx && this.ctx.state === 'running') {
+          this.unlocked = true;
+          this._ensureMusicPlaying();
+        }
+        if (typeof this.onStateChange === 'function') this.onStateChange(this.ctx?.state || 'running');
       }).catch(() => {});
-    } else {
+    } else if (this.ctx.state === 'running') {
       this.unlocked = true;
       this._ensureMusicPlaying();
     }
@@ -1383,6 +1534,37 @@ export class DoomAudio {
     return buf;
   }
 
+  pump(nowMs) {
+    if (this.sequencer && this.unlocked && !this.musicMuted) {
+      this.sequencer.pump(nowMs);
+    }
+  }
+
+  _pruneSfxVoices(now) {
+    if (this._activeSfxVoices.length === 0) return;
+    let write = 0;
+    for (let i = 0; i < this._activeSfxVoices.length; i++) {
+      const v = this._activeSfxVoices[i];
+      if (!v.ended && v.stopAt > now) {
+        this._activeSfxVoices[write++] = v;
+      }
+    }
+    this._activeSfxVoices.length = write;
+  }
+
+  _stealSfxVoiceIfNeeded(now) {
+    this._pruneSfxVoices(now);
+    while (this._activeSfxVoices.length >= this.maxSfxVoices) {
+      const victim = this._activeSfxVoices.shift();
+      if (victim && !victim.ended) {
+        victim.ended = true;
+        try {
+          victim.kill(now);
+        } catch (_) { /* ignore */ }
+      }
+    }
+  }
+
   _playWadSfx(candidates, volume = 0.85) {
     const available = candidates.filter((name) => this.sfxRawLumps.has(name));
     if (available.length === 0) return false;
@@ -1390,20 +1572,47 @@ export class DoomAudio {
     const buf = this._getSfxBuffer(chosen);
     if (!buf) return false;
 
+    const now = this.ctx.currentTime;
+    this._stealSfxVoiceIfNeeded(now);
+
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     // Slight classic DOOM pitch variation (±4%)
-    src.playbackRate.value = 0.96 + (this._nextRand() % 80) / 1000;
+    const rate = 0.96 + (this._nextRand() % 80) / 1000;
+    src.playbackRate.value = rate;
     const g = this.ctx.createGain();
     g.gain.value = volume;
     src.connect(g);
     g.connect(this.sfxGain);
-    src.start(this.ctx.currentTime);
+
+    const dur = (typeof buf.duration === 'number' && buf.duration > 0)
+      ? buf.duration / rate
+      : 0.5;
+    const voice = {
+      stopAt: now + dur + 0.02,
+      ended: false,
+      kill: (t) => {
+        try {
+          if (typeof g.gain.cancelAndHoldAtTime === 'function') g.gain.cancelAndHoldAtTime(t);
+          else g.gain.cancelScheduledValues(t);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+          g.gain.linearRampToValueAtTime(0.0001, t + 0.01);
+          src.stop(t + 0.014);
+        } catch (_) { /* ignore */ }
+      },
+    };
+    this._activeSfxVoices.push(voice);
+
+    src.onended = () => {
+      voice.ended = true;
+      try { src.disconnect(); g.disconnect(); } catch (_) {}
+    };
+    src.start(now);
     return true;
   }
 
   // Procedural fallback for demo.wad (which has no DS* lumps)
-  _tone(type, f0, f1, dur, gainPeak = 0.25, delay = 0) {
+  _tone(type, f0, f1, dur, gainPeak = 0.25, delay = 0, group = null) {
     if (!this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
@@ -1416,11 +1625,17 @@ export class DoomAudio {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
     g.connect(this.sfxGain);
+    osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
     osc.start(t);
-    osc.stop(t + dur + 0.02);
+    const stopAt = t + dur + 0.02;
+    osc.stop(stopAt);
+    if (group) {
+      if (stopAt > group.stopAt) group.stopAt = stopAt;
+      group.nodes.push({ src: osc, gain: g });
+    }
   }
 
-  _noise(dur, filterType, f0, f1, gainPeak = 0.35, q = 1.0, delay = 0) {
+  _noise(dur, filterType, f0, f1, gainPeak = 0.35, q = 1.0, delay = 0, group = null) {
     if (!this.ctx || !this.sfxGain || !this.noiseBuf) return;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
@@ -1437,76 +1652,109 @@ export class DoomAudio {
     src.connect(filt);
     filt.connect(g);
     g.connect(this.sfxGain);
+    src.onended = () => { try { src.disconnect(); filt.disconnect(); g.disconnect(); } catch (_) {} };
     src.start(t);
-    src.stop(t + dur + 0.02);
+    const stopAt = t + dur + 0.02;
+    src.stop(stopAt);
+    if (group) {
+      if (stopAt > group.stopAt) group.stopAt = stopAt;
+      group.nodes.push({ src, gain: g });
+    }
   }
 
   _playProceduralFallback(bit) {
+    const now = this.ctx.currentTime;
+    this._stealSfxVoiceIfNeeded(now);
+    const group = {
+      stopAt: now + 0.1,
+      ended: false,
+      nodes: [],
+      kill: (t) => {
+        for (const item of group.nodes) {
+          try {
+            if (typeof item.gain.gain.cancelAndHoldAtTime === 'function') item.gain.gain.cancelAndHoldAtTime(t);
+            else item.gain.gain.cancelScheduledValues(t);
+            item.gain.gain.setValueAtTime(Math.max(0.0001, item.gain.gain.value), t);
+            item.gain.gain.linearRampToValueAtTime(0.0001, t + 0.01);
+            item.src.stop(t + 0.014);
+          } catch (_) { /* ignore */ }
+        }
+      },
+    };
     switch (bit) {
       case SFX_BITS.PISTOL:
-        this._noise(0.11, 'bandpass', 1800, 420, 0.45, 0.8);
-        this._tone('square', 360, 75, 0.09, 0.22);
+        this._noise(0.11, 'bandpass', 1800, 420, 0.45, 0.8, 0, group);
+        this._tone('square', 360, 75, 0.09, 0.22, 0, group);
         break;
       case SFX_BITS.SHOTGUN:
-        this._noise(0.24, 'lowpass', 1600, 220, 0.6, 0.7);
-        this._tone('triangle', 145, 36, 0.22, 0.4);
-        this._noise(0.06, 'bandpass', 2400, 900, 0.16, 2.0, 0.28);
+        this._noise(0.24, 'lowpass', 1600, 220, 0.6, 0.7, 0, group);
+        this._tone('triangle', 145, 36, 0.22, 0.4, 0, group);
+        this._noise(0.06, 'bandpass', 2400, 900, 0.16, 2.0, 0.28, group);
         break;
       case SFX_BITS.PUNCH:
-        this._tone('triangle', 150, 42, 0.09, 0.35);
-        this._noise(0.06, 'lowpass', 500, 120, 0.25);
+        this._tone('triangle', 150, 42, 0.09, 0.35, 0, group);
+        this._noise(0.06, 'lowpass', 500, 120, 0.25, 1.0, 0, group);
         break;
       case SFX_BITS.DOOR_OPEN:
-        this._tone('sawtooth', 72, 128, 0.3, 0.16);
-        this._noise(0.28, 'bandpass', 300, 520, 0.14, 1.8);
+        this._tone('sawtooth', 72, 128, 0.3, 0.16, 0, group);
+        this._noise(0.28, 'bandpass', 300, 520, 0.14, 1.8, 0, group);
         break;
       case SFX_BITS.DOOR_CLOSE:
-        this._tone('sawtooth', 120, 52, 0.26, 0.18);
-        this._noise(0.12, 'lowpass', 360, 90, 0.22, 1.0, 0.18);
+        this._tone('sawtooth', 120, 52, 0.26, 0.18, 0, group);
+        this._noise(0.12, 'lowpass', 360, 90, 0.22, 1.0, 0.18, group);
         break;
       case SFX_BITS.LIFT:
-        this._tone('triangle', 64, 96, 0.18, 0.18);
-        this._tone('triangle', 96, 62, 0.18, 0.16, 0.18);
+        this._tone('triangle', 64, 96, 0.18, 0.18, 0, group);
+        this._tone('triangle', 96, 62, 0.18, 0.16, 0.18, group);
         break;
       case SFX_BITS.SWITCH:
-        this._tone('square', 640, 220, 0.06, 0.22);
-        this._noise(0.04, 'highpass', 1600, 2600, 0.14);
+        this._tone('square', 640, 220, 0.06, 0.22, 0, group);
+        this._noise(0.04, 'highpass', 1600, 2600, 0.14, 1.0, 0, group);
         break;
       case SFX_BITS.PICKUP:
-        this._tone('square', 523.25, 523.25, 0.055, 0.16, 0);
-        this._tone('square', 659.25, 659.25, 0.055, 0.16, 0.055);
-        this._tone('square', 783.99, 1046.5, 0.09, 0.18, 0.11);
+        this._tone('square', 523.25, 523.25, 0.055, 0.16, 0, group);
+        this._tone('square', 659.25, 659.25, 0.055, 0.16, 0.055, group);
+        this._tone('square', 783.99, 1046.5, 0.09, 0.18, 0.11, group);
         break;
       case SFX_BITS.MONSTER_SIGHT:
-        this._tone('sawtooth', 105, 168, 0.12, 0.22);
-        this._tone('sawtooth', 168, 76, 0.18, 0.2, 0.11);
+        this._tone('sawtooth', 105, 168, 0.12, 0.22, 0, group);
+        this._tone('sawtooth', 168, 76, 0.18, 0.2, 0.11, group);
         break;
       case SFX_BITS.MONSTER_PAIN:
-        this._tone('sawtooth', 240, 115, 0.13, 0.22);
+        this._tone('sawtooth', 240, 115, 0.13, 0.22, 0, group);
         break;
       case SFX_BITS.MONSTER_DEATH:
-        this._tone('sawtooth', 185, 44, 0.36, 0.26);
-        this._noise(0.24, 'bandpass', 600, 160, 0.18, 1.2, 0.06);
+        this._tone('sawtooth', 185, 44, 0.36, 0.26, 0, group);
+        this._noise(0.24, 'bandpass', 600, 160, 0.18, 1.2, 0.06, group);
         break;
       case SFX_BITS.FIREBALL:
-        this._noise(0.22, 'bandpass', 1400, 280, 0.32, 1.5);
-        this._tone('sine', 340, 130, 0.18, 0.18);
+        this._noise(0.22, 'bandpass', 1400, 280, 0.32, 1.5, 0, group);
+        this._tone('sine', 340, 130, 0.18, 0.18, 0, group);
         break;
       case SFX_BITS.PLAYER_PAIN:
-        this._tone('sawtooth', 210, 88, 0.17, 0.3);
-        this._noise(0.11, 'lowpass', 700, 180, 0.25);
+        this._tone('sawtooth', 210, 88, 0.17, 0.3, 0, group);
+        this._noise(0.11, 'lowpass', 700, 180, 0.25, 1.0, 0, group);
         break;
       case SFX_BITS.BARREL_EXPLODE:
-        this._noise(0.52, 'lowpass', 1100, 95, 0.72, 0.6);
-        this._tone('triangle', 110, 24, 0.45, 0.5);
+        this._noise(0.52, 'lowpass', 1100, 95, 0.72, 0.6, 0, group);
+        this._tone('triangle', 110, 24, 0.45, 0.5, 0, group);
         break;
+    }
+    if (group.nodes.length > 0) {
+      this._activeSfxVoices.push(group);
     }
   }
 
   playMask(mask) {
     if (!mask || this.sfxMuted || !this.ctx || this.ctx.state !== 'running') return;
+    const nowMs = this.ctx.currentTime * 1000;
     for (const [bit, lumps, vol] of SFX_TO_LUMPS) {
       if (mask & bit) {
+        const lastMs = this._lastSfxTime.get(bit);
+        if (lastMs !== undefined && nowMs >= lastMs && (nowMs - lastMs) < this.sfxDebounceMs) {
+          continue;
+        }
+        this._lastSfxTime.set(bit, nowMs);
         if (!this._playWadSfx(lumps, vol)) {
           this._playProceduralFallback(bit);
         }

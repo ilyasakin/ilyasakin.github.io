@@ -63,6 +63,13 @@ export class BloodDoomWasm {
     this.dec = new TextDecoder();
     this.rgbaPtr = this.e.blood_alloc(FB_BYTES, 16) >>> 0;
     this.statusPtr = this.e.blood_alloc(STATUS_CAP, 16) >>> 0;
+    if (this.rgbaPtr === 0 || this.statusPtr === 0) {
+      if (this.rgbaPtr !== 0) this.e.blood_free(this.rgbaPtr, FB_BYTES);
+      if (this.statusPtr !== 0) this.e.blood_free(this.statusPtr, STATUS_CAP);
+      this.rgbaPtr = 0;
+      this.statusPtr = 0;
+      throw new Error('Wasm allocation failed for framebuffer/status buffers');
+    }
     this.handle = 0n;
     this._memBuf = null;
     this._rgbaView = null;
@@ -81,11 +88,21 @@ export class BloodDoomWasm {
 
   _syncViews() {
     const mem = this.e.memory.buffer;
-    if (this._memBuf !== mem) {
+    if (
+      this._memBuf !== mem ||
+      !this._rgbaView ||
+      this._rgbaView.buffer !== mem ||
+      !this._statusView ||
+      this._statusView.buffer !== mem
+    ) {
       this._memBuf = mem;
       this._rgbaView = new Uint8ClampedArray(mem, this.rgbaPtr, FB_BYTES);
       this._statusView = new Uint8Array(mem, this.statusPtr, STATUS_CAP);
     }
+  }
+
+  isActive() {
+    return this.handle !== 0n;
   }
 
   _readFrame(statusLen, extractExactHash = true) {
@@ -113,23 +130,28 @@ export class BloodDoomWasm {
   /**
    * Parses `wadBytes` (or built-in demo IWAD when null/empty) ONCE and retains
    * a persistent Engine handle on the Wasm heap. Returns initial tick-0 frame.
+   * Atomic on failure: if creating the new engine fails, any previous active
+   * engine handle remains intact instead of crashing the render loop.
    */
   create(wadBytes = null) {
-    this.destroy();
+    const prevHandle = this.handle;
     let wadPtr = 0;
     let wadLen = 0;
-    if (wadBytes && wadBytes.length > 0) {
-      wadLen = wadBytes.length;
-      wadPtr = this.e.blood_alloc(wadLen, 16) >>> 0;
-      if (wadPtr === 0) throw new Error('Wasm allocation failed for WAD bytes');
-      new Uint8Array(this.e.memory.buffer, wadPtr, wadLen).set(wadBytes);
-    }
     try {
+      if (wadBytes && wadBytes.length > 0) {
+        wadLen = wadBytes.length;
+        wadPtr = this.e.blood_alloc(wadLen, 16) >>> 0;
+        if (wadPtr === 0) throw new Error('Wasm allocation failed for WAD bytes');
+        new Uint8Array(this.e.memory.buffer, wadPtr, wadLen).set(wadBytes);
+      }
       const h = this.e.blooddoom_create(wadPtr, wadLen);
       if (h === 0n) {
         throw new Error('blooddoom_create failed (invalid or unsupported WAD)');
       }
       this.handle = h;
+      if (prevHandle !== 0n) {
+        this.e.blooddoom_destroy(prevHandle);
+      }
     } finally {
       if (wadPtr !== 0) {
         this.e.blood_free(wadPtr, wadLen);
@@ -192,10 +214,11 @@ export class BloodDoomWasm {
    */
   renderInterp(alpha = 1.0, extraYawMrad = 0, readStatus = true) {
     if (this.handle === 0n) throw new Error('No active blooddoom engine handle');
+    const safeAlpha = Number.isFinite(alpha) ? alpha : 1.0;
     const n = Number(
       this.e.blooddoom_render_interp(
         this.handle,
-        alpha,
+        safeAlpha,
         extraYawMrad | 0,
         this.rgbaPtr, FB_BYTES,
         readStatus ? this.statusPtr : 0,
@@ -218,20 +241,40 @@ export class BloodDoomWasm {
     }
   }
 
+  /** Releases the Engine handle and shared framebuffer/status scratch buffers. */
+  dispose() {
+    this.destroy();
+    if (this.rgbaPtr !== 0) {
+      this.e.blood_free(this.rgbaPtr, FB_BYTES);
+      this.rgbaPtr = 0;
+    }
+    if (this.statusPtr !== 0) {
+      this.e.blood_free(this.statusPtr, STATUS_CAP);
+      this.statusPtr = 0;
+    }
+    this._memBuf = null;
+    this._rgbaView = null;
+    this._statusView = null;
+  }
+
   /** Deterministic batch sequence runner (useful for parity checks & replays). */
   runSequence(inputs = [], wadBytes = null) {
     let wadPtr = 0;
     let wadLen = 0;
-    if (wadBytes && wadBytes.length > 0) {
-      wadLen = wadBytes.length;
-      wadPtr = this.e.blood_alloc(wadLen, 16) >>> 0;
-      new Uint8Array(this.e.memory.buffer, wadPtr, wadLen).set(wadBytes);
-    }
-    const inU32 = Uint32Array.from(inputs);
-    const inBytes = inU32.byteLength;
-    const inPtr = inBytes ? (this.e.blood_alloc(inBytes, 16) >>> 0) : 0;
+    let inPtr = 0;
+    let inBytes = 0;
     try {
-      if (inBytes) {
+      if (wadBytes && wadBytes.length > 0) {
+        wadLen = wadBytes.length;
+        wadPtr = this.e.blood_alloc(wadLen, 16) >>> 0;
+        if (wadPtr === 0) throw new Error('Wasm allocation failed for WAD bytes');
+        new Uint8Array(this.e.memory.buffer, wadPtr, wadLen).set(wadBytes);
+      }
+      const inU32 = Uint32Array.from(inputs);
+      inBytes = inU32.byteLength;
+      if (inBytes > 0) {
+        inPtr = this.e.blood_alloc(inBytes, 16) >>> 0;
+        if (inPtr === 0) throw new Error('Wasm allocation failed for input sequence');
         new Uint32Array(this.e.memory.buffer, inPtr, inU32.length).set(inU32);
       }
       const n = Number(
@@ -244,8 +287,8 @@ export class BloodDoomWasm {
       );
       return this._readFrame(n, true);
     } finally {
-      if (inPtr) this.e.blood_free(inPtr, inBytes);
-      if (wadPtr) this.e.blood_free(wadPtr, wadLen);
+      if (inPtr !== 0) this.e.blood_free(inPtr, inBytes);
+      if (wadPtr !== 0) this.e.blood_free(wadPtr, wadLen);
     }
   }
 }
