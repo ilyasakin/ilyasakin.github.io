@@ -11,11 +11,11 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ilyasakin.dev/blooddoom/" />
   <meta property="og:title" content="BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)" />
-  <meta property="og:description" content="Can Blood run DOOM? Play open-source Freedoom E1M1 or drop your own .WAD in a zero-import pure-Blood WebAssembly engine with real BSP, textures, .MUS audio, and 100% Native == Wasm parity." />
+  <meta property="og:description" content="Can Blood run DOOM? Play DOOM Shareware E1M1 right in your browser — a zero-import pure-Blood WebAssembly engine with real BSP, textures, .MUS audio, and 100% Native == Wasm parity." />
   <meta property="og:image" content="https://ilyasakin.dev/blooddoom/assets/blooddoom-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)" />
-  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) DOOM engine in zero-import WebAssembly. Play Freedoom E1M1 live or drop your own doom1.wad." />
+  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) DOOM engine in zero-import WebAssembly. Play DOOM Shareware E1M1 live in your browser." />
   <meta name="twitter:image" content="https://ilyasakin.dev/blooddoom/assets/blooddoom-banner.png" />
   <style>
     :root {
@@ -287,7 +287,7 @@
       <span class="tag">Pure Blood · 4:3 CRT · .MUS Audio · 0-import Wasm</span>
     </div>
     <div class="toolbar">
-      <button class="primary" id="btn-freedoom" title="Load open-source Freedoom Phase 1 (freedoom1.wad, BSD-3-Clause)">Freedoom E1M1</button>
+      <button class="primary" id="btn-freedoom" title="Load DOOM Shareware v1.9 (doom1.wad, Episode 1)">DOOM E1M1</button>
       <button id="btn-open" title="Open a local .WAD file (e.g. your own doom1.wad)">Open .WAD</button>
       <button id="btn-demo">Demo</button>
       <button id="btn-music" title="Toggle WAD .MUS / MIDI Music (N)">Music: ON</button>
@@ -523,9 +523,8 @@
       return false;
     }
 
-    // Boot into open-source Freedoom Phase 1 (BSD-3-Clause) if served, else built-in demo IWAD.
-    // Users may drag-and-drop or open their own local doom1.wad or any compatible .wad at any time.
-    if (!(await tryFetchWad(['./assets/freedoom1.wad', './freedoom1.wad'], 'freedoom1.wad'))) {
+    // Boot directly into DOOM Shareware v1.9 (doom1.wad, 4 MB) if served, else built-in demo IWAD.
+    if (!(await tryFetchWad(['./assets/doom1.wad', './doom1.wad'], 'doom1.wad'))) {
       loadWad(null, 'demo.wad');
     }
 
@@ -674,9 +673,9 @@
 
     document.getElementById('btn-freedoom').addEventListener('click', async () => {
       unlockAudio();
-      setNotice('Loading open-source Freedoom E1M1 (freedoom1.wad)...');
-      if (await tryFetchWad(['./assets/freedoom1.wad', './freedoom1.wad'], 'freedoom1.wad')) return;
-      setNotice('freedoom1.wad not served at ./assets/freedoom1.wad — select a local .wad file:');
+      setNotice('Loading DOOM Shareware E1M1 (doom1.wad)...');
+      if (await tryFetchWad(['./assets/doom1.wad', './doom1.wad'], 'doom1.wad')) return;
+      setNotice('doom1.wad not served at ./assets/doom1.wad — select a local .wad file:');
       fileInput.click();
     });
 
