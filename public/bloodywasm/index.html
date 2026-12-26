@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="/bloodywasm/" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bloodywasm — Pure-Blood Wasm-in-Wasm Playground</title>
+  <meta
+    name="description"
+    content="Interactive browser Wasm-in-Wasm & WASI-in-Wasm playground powered by bloodywasm.wasm — a pure-Blood (caps: []), zero-unsafe, zero-import WebAssembly 1.0 + WASI Preview 1 runtime with 100% W3C spec conformance."
+  />
+  <meta name="theme-color" content="#070608" />
+  <link rel="canonical" href="https://ilyasakin.dev/bloodywasm/" />
+  <link rel="icon" type="image/png" href="./assets/bloodywasm-icon.png" />
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="bloodywasm" />
+  <meta property="og:title" content="bloodywasm — Pure-Blood Wasm-in-Wasm Playground" />
+  <meta
+    property="og:description"
+    content="Run WebAssembly 1.0 & WASI Preview 1 modules inside a zero-import, zero-unsafe pure-Blood Wasm runtime right in your browser, with live V8 parity comparison and deterministic fuel metering."
+  />
+  <meta property="og:url" content="https://ilyasakin.dev/bloodywasm/" />
+  <meta property="og:image" content="https://ilyasakin.dev/bloodywasm/assets/bloodywasm-banner.png" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="bloodywasm — Pure-Blood Wasm-in-Wasm Playground" />
+  <meta
+    name="twitter:description"
+    content="Zero-import Wasm-in-Wasm & WASI-in-Wasm playground in pure Blood (caps: [], 100% W3C Wasm 1.0 spec conformance). Drop any .wasm binary and compare against V8 live."
+  />
+  <meta name="twitter:image" content="https://ilyasakin.dev/bloodywasm/assets/bloodywasm-banner.png" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="backdrop-scrim" aria-hidden="true"></div>
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img
+          src="./assets/bloodywasm-icon.png"
+          alt="bloodywasm icon"
+          class="brand-icon"
+          width="40"
+          height="40"
+        />
+        <div class="brand-text">
+          <div class="brand-row">
+            <h1>bloody<span>wasm</span></h1>
+            <span class="badge badge-version">v1.0.0</span>
+            <span class="badge badge-spec">18,367 / 18,367 W3C 1.0</span>
+          </div>
+          <p class="brand-sub">
+            Pure-Blood (<code>caps: []</code>) · Zero-Unsafe · Zero-Import <strong>Wasm-in-Wasm</strong> &amp; <strong>WASI-in-Wasm</strong> Playground
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="runtime-pill" class="runtime-pill is-loading" role="status" aria-live="polite">
+          <span class="dot"></span>
+          <span id="runtime-status-text">Loading bloodywasm.wasm…</span>
+        </div>
+        <button id="toggle-fluid-btn" class="btn-ghost" type="button" title="Toggle WebGL crimson fluid backdrop">
+          Fluid FX: On
+        </button>
+        <a
+          class="btn-ghost"
+          href="https://github.com/ilyasakin/bloodywasm"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub ↗
+        </a>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Column: Presets, Dropzone, Module Inspector -->
+      <section class="column column-left">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>1. Select Guest Module</h2>
+            <span class="panel-hint">5 built-ins or drop any <code>.wasm</code></span>
+          </div>
+
+          <div id="preset-grid" class="preset-grid" role="tablist" aria-label="Built-in WebAssembly presets"></div>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop a .wasm binary or click to choose a file">
+            <input id="wasm-file-input" type="file" accept=".wasm,application/wasm" hidden />
+            <div class="dropzone-inner">
+              <div class="dropzone-icon" aria-hidden="true">⬡</div>
+              <div class="dropzone-copy">
+                <strong>Drop any <code>.wasm</code> binary here</strong>
+                <span>or click to pick a file — decoded, validated &amp; executed inside <code>bloodywasm.wasm</code></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel inspector-panel">
+          <div class="panel-header">
+            <h2>Module Inspector</h2>
+            <span id="validation-badge" class="badge badge-neutral">Pending</span>
+          </div>
+
+          <p id="module-description" class="module-desc"></p>
+
+          <div class="meta-strip">
+            <div class="meta-item">
+              <span class="meta-label">Source</span>
+              <span id="meta-name" class="meta-value">—</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Binary Size</span>
+              <span id="meta-size" class="meta-value">—</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Imports</span>
+              <span id="meta-imports" class="meta-value">—</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Exports</span>
+              <span id="meta-exports" class="meta-value">—</span>
+            </div>
+          </div>
+
+          <div id="validation-error-box" class="alert alert-error" hidden></div>
+
+          <div class="inspector-section">
+            <h3>Exports <span class="muted">(click a function to target)</span></h3>
+            <ul id="exports-list" class="symbol-list"></ul>
+          </div>
+
+          <div id="imports-section" class="inspector-section" hidden>
+            <h3>Imports</h3>
+            <ul id="imports-list" class="symbol-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Execution Config, Run, Telemetry & Parity -->
+      <section class="column column-right">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>2. Configure &amp; Execute</h2>
+            <span class="panel-hint">Shortcut: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span class="field-label">Exported Function</span>
+              <select id="export-select" class="input"></select>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Fuel Limit (<code>max_steps</code>)</span>
+              <div class="fuel-input-row">
+                <input
+                  id="fuel-input"
+                  class="input mono"
+                  type="number"
+                  min="1"
+                  max="50000000"
+                  step="1000"
+                  value="2000000"
+                />
+                <input
+                  id="fuel-range"
+                  class="range-slider"
+                  type="range"
+                  min="2"
+                  max="7.7"
+                  step="0.1"
+                  value="6.3"
+                  aria-label="Fuel limit logarithmic slider"
+                />
+              </div>
+            </label>
+          </div>
+
+          <div id="args-container" class="args-section">
+            <div class="args-header">
+              <span class="field-label">Arguments</span>
+              <span id="fn-signature" class="sig-pill mono">() → ()</span>
+            </div>
+            <div id="args-fields" class="args-fields"></div>
+          </div>
+
+          <div class="options-row">
+            <label class="toggle-check">
+              <input id="strict-wasm1-check" type="checkbox" checked />
+              <span>Strict Wasm 1.0</span>
+            </label>
+            <label class="toggle-check">
+              <input id="wasi-enabled-check" type="checkbox" />
+              <span>Virtual WASI Preview 1 (<code>wasi_snapshot_preview1</code>)</span>
+            </label>
+          </div>
+
+          <div id="wasi-config-box" class="wasi-config" hidden>
+            <div class="wasi-config-grid">
+              <label class="field">
+                <span class="field-label">WASI <code>argv</code> (one per line)</span>
+                <textarea id="wasi-args-input" class="input mono" rows="3" spellcheck="false"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">WASI <code>env</code> (<code>KEY=VALUE</code>, one per line)</span>
+                <textarea id="wasi-env-input" class="input mono" rows="3" spellcheck="false"></textarea>
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">WASI <code>stdin</code> (optional UTF-8)</span>
+              <input id="wasi-stdin-input" class="input mono" type="text" placeholder="Optional stdin text passed to fd 0" />
+            </label>
+          </div>
+
+          <div class="run-bar">
+            <button id="run-btn" class="btn-primary" type="button" disabled>
+              <span class="btn-glow" aria-hidden="true"></span>
+              <span>Run in bloodywasm.wasm</span>
+            </button>
+            <button id="reset-preset-btn" class="btn-secondary" type="button">
+              Reset Defaults
+            </button>
+          </div>
+        </div>
+
+        <!-- Output, Fuel Telemetry & V8 Parity Comparison -->
+        <div class="panel output-panel">
+          <div class="panel-header">
+            <h2>3. Execution Telemetry &amp; V8 Parity</h2>
+            <span id="parity-badge" class="badge badge-neutral">Waiting for run</span>
+          </div>
+
+          <!-- Primary Outcome -->
+          <div id="outcome-card" class="outcome-card">
+            <div class="outcome-header">
+              <span id="outcome-status" class="outcome-label">Ready</span>
+              <span id="outcome-time" class="mono muted">—</span>
+            </div>
+            <div id="outcome-body" class="outcome-body mono">
+              Click <strong>Run in bloodywasm.wasm</strong> to execute inside the zero-import pure-Blood Wasm VM.
+            </div>
+          </div>
+
+          <!-- Fuel & Steps Meter -->
+          <div class="fuel-meter">
+            <div class="fuel-meter-top">
+              <span>VM Steps Executed: <strong id="steps-used" class="mono">0</strong></span>
+              <span>Fuel Remaining: <strong id="fuel-remaining" class="mono">—</strong> (<span id="fuel-pct" class="mono">0%</span> used)</span>
+            </div>
+            <div class="fuel-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="fuel-bar" class="fuel-bar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Side-by-Side V8 vs bloodywasm.wasm Comparison -->
+          <div class="compare-grid">
+            <div class="compare-card compare-v8">
+              <div class="compare-head">
+                <span class="compare-title">Browser V8 WebAssembly</span>
+                <span id="v8-time" class="compare-time mono">—</span>
+              </div>
+              <div id="v8-result" class="compare-value mono">—</div>
+              <div id="v8-note" class="compare-note">Native browser JIT oracle</div>
+            </div>
+
+            <div class="compare-card compare-bloody">
+              <div class="compare-head">
+                <span class="compare-title">bloodywasm.wasm (Wasm-in-Wasm)</span>
+                <span id="bloody-time" class="compare-time mono">—</span>
+              </div>
+              <div id="bloody-result" class="compare-value mono">—</div>
+              <div id="bloody-note" class="compare-note">Pure-Blood interpreter · 0 imports</div>
+            </div>
+          </div>
+
+          <!-- WASI Console Output -->
+          <div id="wasi-output-box" class="wasi-output" hidden>
+            <div class="wasi-output-header">
+              <h3>Virtual WASI Console Output</h3>
+              <span id="wasi-exit-badge" class="badge badge-neutral">exit 0</span>
+            </div>
+            <div class="console-grid">
+              <div class="console-pane">
+                <div class="console-label">stdout (fd 1)</div>
+                <pre id="wasi-stdout" class="console-pre"></pre>
+              </div>
+              <div class="console-pane">
+                <div class="console-label">stderr (fd 2)</div>
+                <pre id="wasi-stderr" class="console-pre is-stderr"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-left">
+        <span><strong>bloodywasm</strong> · Pure Blood (<code>caps: []</code>) · Zero <code>unsafe</code> · 0 Wasm imports</span>
+      </div>
+      <div class="footer-right">
+        <span id="host-stats" class="mono muted">Host: loading…</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
