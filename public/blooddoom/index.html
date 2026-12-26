@@ -381,7 +381,9 @@
 
     const stage = document.getElementById('stage');
     const canvas = document.getElementById('screen');
-    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+    // Avoid `desynchronized: true` on macOS Metal/CoreAnimation: bypassing the compositor
+    // swapchain causes frame-pacing judder & tearing during horizontal mouse pans.
+    const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
     const img = ctx.createImageData(FB_W, FB_H);
     const lockPill = document.getElementById('lock-pill');
     const audioPill = document.getElementById('audio-pill');
@@ -716,7 +718,7 @@
     let wheelTargetSlot = 2;
     let lastWheelTs = 0;
     let cheatBuf = '';
-    const MOUSE_SENS_MRAD_PER_PX = 2.6;
+    let mouseSensMradPerPx = 2.6;
     const MAX_TURN_MRAD = 3142; // ~180 deg per 35Hz tic; any excess carries cleanly to next tic
 
     const CHEAT_REGEX = /(IDDQD|IDKFA|IDFA|IDCLIP|IDSPISPOPD|IDCLEV\d\d|IDDT|IDCHOPPERS|IDBEHOLD[VSIRAL])$/;
@@ -862,6 +864,16 @@
         toggleUncapped();
         return;
       }
+      if (e.code === 'BracketLeft') {
+        mouseSensMradPerPx = Math.max(0.6, +(mouseSensMradPerPx - 0.3).toFixed(2));
+        setNotice(`Mouse sensitivity: ${mouseSensMradPerPx.toFixed(1)} mrad/px ([ / ] to adjust)`);
+        return;
+      }
+      if (e.code === 'BracketRight') {
+        mouseSensMradPerPx = Math.min(8.0, +(mouseSensMradPerPx + 0.3).toFixed(2));
+        setNotice(`Mouse sensitivity: ${mouseSensMradPerPx.toFixed(1)} mrad/px ([ / ] to adjust)`);
+        return;
+      }
       if (!e.repeat && !e.ctrlKey) {
         feedCheatChar(e.key);
       }
@@ -895,19 +907,29 @@
     // Prevent right-click context menu on canvas during play / pointer-lock
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Pointer-lock mouse look & fire
+    // Pointer-lock mouse look & fire (prefer unadjusted raw hardware movement to eliminate
+    // macOS OS pointer acceleration & uneven slow/fast pan stutter)
     canvas.addEventListener('click', () => {
       blurActiveButton();
       unlockAudio();
       if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-        canvas.requestPointerLock();
+        try {
+          const p = canvas.requestPointerLock({ unadjustedMovement: true });
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              try { canvas.requestPointerLock(); } catch (_) {}
+            });
+          }
+        } catch (_) {
+          try { canvas.requestPointerLock(); } catch (_) {}
+        }
       }
     });
 
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === canvas;
       lockPill.textContent = locked
-        ? 'Mouse Look ACTIVE (ESC releases)'
+        ? 'Mouse Look ACTIVE (ESC releases · [ / ] sens)'
         : 'Click canvas for Mouse Look (ESC releases)';
       lockPill.classList.toggle('locked', locked);
       // Guard against macOS browser pointer-lock warp spikes & dropped keyups on lock exit
@@ -917,14 +939,38 @@
       else clearAllInputs();
     });
 
-    document.addEventListener('mousemove', (e) => {
+    function handleMouseMoveDelta(mx) {
       if (document.pointerLockElement !== canvas) return;
       if (!lastAlive) return;
       if (performance.now() < ignoreMouseUntil) return;
-      const mx = e.movementX || 0;
       // Reject macOS Chrome/Safari bogus pointer-lock jump spikes (>350px in one event)
-      if (!Number.isFinite(mx) || Math.abs(mx) > 350) return;
-      pendingYawMrad += -mx * MOUSE_SENS_MRAD_PER_PX;
+      if (!Number.isFinite(mx) || mx === 0 || Math.abs(mx) > 350) return;
+      pendingYawMrad += -mx * mouseSensMradPerPx;
+    }
+
+    // Prefer `pointerrawupdate` (uncoalesced 500-1000Hz raw mouse samples in Chromium)
+    // and fall back cleanly to `mousemove` on Safari/Firefox.
+    let sawRawPointer = false;
+    if ('onpointerrawupdate' in window) {
+      document.addEventListener('pointerrawupdate', (e) => {
+        if (document.pointerLockElement !== canvas) return;
+        const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+        if (coalesced && coalesced.length > 0) {
+          let sum = 0;
+          for (const ev of coalesced) sum += ev.movementX || 0;
+          if (sum !== 0) {
+            sawRawPointer = true;
+            handleMouseMoveDelta(sum);
+          }
+        } else if (e.movementX) {
+          sawRawPointer = true;
+          handleMouseMoveDelta(e.movementX);
+        }
+      });
+    }
+    document.addEventListener('mousemove', (e) => {
+      if (sawRawPointer) return;
+      handleMouseMoveDelta(e.movementX || 0);
     });
 
     window.addEventListener('mousedown', (e) => {
@@ -1113,17 +1159,15 @@
     let lastPerfHudTs = lastTs;
     let uncapped = false;
     let loopToken = 0;
-    const uncappedChannel = new MessageChannel();
-    uncappedChannel.port1.onmessage = () => {
-      if (uncapped && !document.hidden) {
-        frame(performance.now(), loopToken);
-      }
-    };
+    let uncappedTimerId = 0;
 
     function scheduleNext(token) {
       if (token !== loopToken) return;
       if (uncapped && !document.hidden) {
-        uncappedChannel.port2.postMessage(null);
+        // Yield via macrotask `setTimeout(..., 0)` (~250 FPS) instead of a tight
+        // MessageChannel spin so OS mousemove/pointerrawupdate events and the
+        // display compositor are never starved during mouse look.
+        uncappedTimerId = setTimeout(() => frame(performance.now(), token), 0);
       } else {
         requestAnimationFrame((ts) => frame(ts, token));
       }
@@ -1131,6 +1175,10 @@
 
     function toggleUncapped() {
       uncapped = !uncapped;
+      if (uncappedTimerId) {
+        clearTimeout(uncappedTimerId);
+        uncappedTimerId = 0;
+      }
       btnVsync.textContent = uncapped ? 'Uncapped' : 'VSync: ON';
       btnVsync.classList.toggle('primary', uncapped);
       fpsFrames = 0;
@@ -1140,8 +1188,8 @@
       scheduleNext(token);
       setNotice(
         uncapped
-          ? 'Uncapped mode ON (bypassing browser 60 Hz VSync via MessageChannel; press U to re-enable VSync)'
-          : 'VSync ON (locked to browser requestAnimationFrame refresh rate)'
+          ? 'Uncapped mode ON (~250 FPS macrotask loop without starving mouse input; press U for VSync)'
+          : 'VSync ON (smoothly locked to browser display refresh rate)'
       );
     }
 
