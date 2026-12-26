@@ -1,6 +1,9 @@
 export {
   DoomAudio,
   SFX_BITS,
+  SFX_ID,
+  SFX_ID_TABLE,
+  EPISODE4_SPMUS,
   parseWadAudioLumps,
   parseMus,
   parseMidi,
@@ -27,7 +30,18 @@ export const INPUT = Object.freeze({
   WEAPON_2: 1024,
   WEAPON_3: 2048,
   WEAPON_4: 4096,
+  WEAPON_5: 8192,
+  WEAPON_6: 16384,
+  WEAPON_7: 32768,
 });
+
+export const CMD = Object.freeze({
+  TOGGLE_AUTOMAP: 1,
+  ZOOM_AUTOMAP: 2,
+  WARP_MAP: 3,
+});
+
+export const SFX_HAS_SPATIAL_BIT = 0x40000000;
 
 export const SFX = Object.freeze({
   PISTOL: 1,
@@ -50,9 +64,12 @@ export const KEY = Object.freeze({
   BLUE: 1,
   YELLOW: 2,
   RED: 4,
+  BLUE_SKULL: 8,
+  YELLOW_SKULL: 16,
+  RED_SKULL: 32,
 });
 
-const STATUS_CAP = 16384;
+const STATUS_CAP = 32768;
 
 export class BloodDoomWasm {
   constructor(instance) {
@@ -61,6 +78,7 @@ export class BloodDoomWasm {
       this.e.__wasm_call_ctors();
     }
     this.dec = new TextDecoder();
+    this.enc = new TextEncoder();
     this.rgbaPtr = this.e.blood_alloc(FB_BYTES, 16) >>> 0;
     this.statusPtr = this.e.blood_alloc(STATUS_CAP, 16) >>> 0;
     if (this.rgbaPtr === 0 || this.statusPtr === 0) {
@@ -231,6 +249,145 @@ export class BloodDoomWasm {
       return { status: null, statusJson: '', pixels: this._rgbaView };
     }
     return this._readFrame(n, false);
+  }
+
+  /**
+   * Drains queued 3D spatial sound events (`[{id, vol, pan, origin}]`) since last drain.
+   * Returns `[]` with zero JSON parsing when empty, or `null` if export is unavailable.
+   */
+  drainSfx() {
+    if (this.handle === 0n || typeof this.e.blooddoom_drain_sfx !== 'function') {
+      return null;
+    }
+    const n = Number(this.e.blooddoom_drain_sfx(this.handle, this.statusPtr, STATUS_CAP));
+    if (n === 0) return [];
+    if (n < 0) return null;
+    this._syncViews();
+    const json = this.dec.decode(this._statusView.subarray(0, n));
+    try {
+      return JSON.parse(json);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /** Serializes full deterministic game state as JSON string. */
+  save() {
+    if (this.handle === 0n) throw new Error('No active blooddoom engine handle');
+    if (typeof this.e.blooddoom_save !== 'function') {
+      throw new Error('Wasm module does not export blooddoom_save');
+    }
+    let cap = 262144;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ptr = this.e.blood_alloc(cap, 16) >>> 0;
+      if (ptr === 0) throw new Error('Wasm allocation failed for save buffer');
+      try {
+        const n = Number(this.e.blooddoom_save(this.handle, ptr, cap));
+        if (n >= 0) {
+          return this.dec.decode(new Uint8Array(this.e.memory.buffer, ptr, n));
+        }
+        const needed = -n;
+        if (attempt === 0 && needed > cap && needed <= 16 * 1024 * 1024) {
+          cap = needed;
+          continue;
+        }
+        throw new Error(`blooddoom_save failed (${n})`);
+      } finally {
+        this.e.blood_free(ptr, cap);
+      }
+    }
+    throw new Error('blooddoom_save failed');
+  }
+
+  /** Restores full deterministic game state from JSON and returns fresh snapshot. */
+  load(saveJson) {
+    if (this.handle === 0n) throw new Error('No active blooddoom engine handle');
+    if (typeof this.e.blooddoom_load !== 'function') {
+      throw new Error('Wasm module does not export blooddoom_load');
+    }
+    const bytes = this.enc.encode(saveJson);
+    const ptr = this.e.blood_alloc(bytes.length, 16) >>> 0;
+    if (ptr === 0) throw new Error('Wasm allocation failed for load buffer');
+    try {
+      new Uint8Array(this.e.memory.buffer, ptr, bytes.length).set(bytes);
+      const rc = Number(this.e.blooddoom_load(this.handle, ptr, bytes.length));
+      if (rc < 0) {
+        throw new Error(`blooddoom_load failed (${rc})`);
+      }
+    } finally {
+      this.e.blood_free(ptr, bytes.length);
+    }
+    return this.snapshot();
+  }
+
+  /** Applies a classic DOOM cheat code (IDDQD, IDKFA, IDCLEV##, etc.). */
+  cheat(code) {
+    if (this.handle === 0n) throw new Error('No active blooddoom engine handle');
+    if (typeof this.e.blooddoom_cheat !== 'function') {
+      return { ok: false, message: '' };
+    }
+    const bytes = this.enc.encode(String(code || ''));
+    const ptr = bytes.length > 0 ? (this.e.blood_alloc(bytes.length, 16) >>> 0) : 0;
+    if (bytes.length > 0 && ptr === 0) {
+      throw new Error('Wasm allocation failed for cheat code');
+    }
+    try {
+      if (bytes.length > 0) {
+        new Uint8Array(this.e.memory.buffer, ptr, bytes.length).set(bytes);
+      }
+      const n = Number(
+        this.e.blooddoom_cheat(this.handle, ptr, bytes.length, this.statusPtr, STATUS_CAP),
+      );
+      if (n < 0) return { ok: false, message: '' };
+      if (n === 0) return { ok: true, message: '' };
+      this._syncViews();
+      const message = this.dec.decode(this._statusView.subarray(0, n));
+      return { ok: true, message };
+    } finally {
+      if (ptr !== 0) this.e.blood_free(ptr, bytes.length);
+    }
+  }
+
+  /** Executes an engine command (1=toggle automap, 2=zoom automap, 3=warp map). */
+  command(cmd, arg = 0) {
+    if (this.handle === 0n) throw new Error('No active blooddoom engine handle');
+    if (typeof this.e.blooddoom_command !== 'function') return -1;
+    return Number(this.e.blooddoom_command(this.handle, cmd >>> 0, arg | 0));
+  }
+
+  toggleAutomap() {
+    return this.command(CMD.TOGGLE_AUTOMAP, 0);
+  }
+
+  zoomAutomap(delta = 0) {
+    return this.command(CMD.ZOOM_AUTOMAP, delta | 0);
+  }
+
+  warpMap(epMap) {
+    return this.command(CMD.WARP_MAP, epMap | 0);
+  }
+
+  /** Overlays a PWAD onto the currently loaded IWAD and reloads the active map. */
+  addPwad(pwadBytes) {
+    if (this.handle === 0n) throw new Error('No active blooddoom engine handle');
+    if (typeof this.e.blooddoom_add_pwad !== 'function') {
+      throw new Error('Wasm module does not export blooddoom_add_pwad');
+    }
+    if (!pwadBytes || pwadBytes.length === 0) {
+      throw new Error('Empty PWAD buffer');
+    }
+    const ptr = this.e.blood_alloc(pwadBytes.length, 16) >>> 0;
+    if (ptr === 0) throw new Error('Wasm allocation failed for PWAD bytes');
+    try {
+      new Uint8Array(this.e.memory.buffer, ptr, pwadBytes.length).set(pwadBytes);
+      const rc = Number(this.e.blooddoom_add_pwad(this.handle, ptr, pwadBytes.length));
+      if (rc < 0) {
+        throw new Error(`blooddoom_add_pwad failed (${rc})`);
+      }
+    } finally {
+      this.e.blood_free(ptr, pwadBytes.length);
+    }
+    return this.snapshot();
   }
 
   /** Releases the persistent Engine handle on the Wasm heap. */

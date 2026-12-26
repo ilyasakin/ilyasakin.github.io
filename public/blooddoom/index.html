@@ -11,11 +11,11 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ilyasakin.dev/blooddoom/" />
   <meta property="og:title" content="BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)" />
-  <meta property="og:description" content="Can Blood run DOOM? Play Shareware DOOM E1M1 or drop your own .WAD in a zero-import pure-Blood WebAssembly engine with real BSP, textures, .MUS audio, and 100% Native == Wasm parity." />
+  <meta property="og:description" content="Can Blood run DOOM? Play open-source Freedoom E1M1 or drop your own .WAD in a zero-import pure-Blood WebAssembly engine with real BSP, textures, .MUS audio, and 100% Native == Wasm parity." />
   <meta property="og:image" content="https://ilyasakin.dev/blooddoom/assets/blooddoom-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)" />
-  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) DOOM engine in zero-import WebAssembly. Play DOOM Shareware E1M1 live or drop your own .WAD." />
+  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) DOOM engine in zero-import WebAssembly. Play DOOM Shareware E1M1 live or drop your own IWAD/PWAD." />
   <meta name="twitter:image" content="https://ilyasakin.dev/blooddoom/assets/blooddoom-banner.png" />
   <style>
     :root {
@@ -291,9 +291,12 @@
       <span class="tag">Pure Blood · 4:3 CRT · .MUS Audio · 0-import Wasm</span>
     </div>
     <div class="toolbar">
-      <button class="primary" id="btn-freedoom" title="Load DOOM Shareware v1.9 (doom1.wad, Episode 1)">DOOM E1M1</button>
-      <button id="btn-open" title="Open a local .WAD file (e.g. your own doom1.wad)">Open .WAD</button>
+      <button class="primary" id="btn-doom1" title="Load official DOOM Shareware v1.9 (doom1.wad)">DOOM Shareware</button>
+      <button id="btn-freedoom" title="Load open-source Freedoom Phase 1 (freedoom1.wad, BSD-3-Clause)">Freedoom</button>
+      <button id="btn-open" title="Open a local IWAD or PWAD .WAD file">Open .WAD</button>
       <button id="btn-demo">Demo</button>
+      <button id="btn-save" title="Quicksave game state to browser storage (F6)">Save</button>
+      <button id="btn-load" title="Quickload saved game state (F9)">Load</button>
       <button id="btn-music" title="Toggle WAD .MUS / MIDI Music (N)">Music: ON</button>
       <button id="btn-mute" title="Toggle WAD DMX SFX (M)">SFX: ON</button>
       <button id="btn-vsync" title="Toggle browser VSync vs Uncapped render loop (U)">VSync: ON</button>
@@ -309,7 +312,7 @@
       <div class="lock-pill" id="lock-pill">Click canvas for Mouse Look (ESC releases)</div>
       <div class="audio-pill" id="audio-pill">Click or press any key to unlock DOOM Music &amp; SFX</div>
     </div>
-    <div class="drop-overlay">Drop .WAD file (doom1.wad / freedoom1.wad) to load</div>
+    <div class="drop-overlay">Drop IWAD (doom1.wad / freedoom1.wad) or PWAD mod .WAD</div>
   </div>
 
   <div class="stats">
@@ -337,16 +340,44 @@
   <div class="controls">
     <div>
       <b>W/S</b> Move · <b>A/D</b> Strafe · <b>Mouse / ←→</b> Turn · <b>Shift</b> Run ·
-      <b>Space / E</b> Use/Doors · <b>Click / Ctrl</b> Fire · <b>1-4</b> Weapons ·
-      <b>N</b> Music · <b>M</b> SFX · <b>U</b> Uncapped FPS
+      <b>Space / E</b> Use · <b>Click / Ctrl</b> Fire · <b>1-7 / Wheel</b> Weapons ·
+      <b>Tab</b> Map (<b>+/-</b> Zoom) · <b>F6/F9</b> Save/Load ·
+      <b>N</b> Music · <b>M</b> SFX · <b>U</b> Uncapped
     </div>
-    <div>Drop any <code>.wad</code> onto the window</div>
+    <div>Drop any IWAD or PWAD <code>.wad</code> · Classic cheats (<code>IDDQD</code>, <code>IDKFA</code>, <code>IDCLEV18</code>)</div>
   </div>
 
   <script type="module">
-    import { BloodDoomWasm, DoomAudio, FB_W, FB_H, INPUT, KEY } from './blooddoom.js';
+    import {
+      BloodDoomWasm,
+      DoomAudio,
+      FB_W,
+      FB_H,
+      INPUT,
+      KEY,
+      SFX_HAS_SPATIAL_BIT,
+    } from './blooddoom.js';
 
-    const WEAPON_NAMES = { 1: 'FIST', 2: 'PISTOL', 3: 'SHOTGUN', 4: 'CHAINGUN' };
+    const WEAPON_NAMES = {
+      1: 'FIST',
+      2: 'PISTOL',
+      3: 'SHOTGUN',
+      4: 'CHAINGUN',
+      5: 'ROCKET',
+      6: 'PLASMA',
+      7: 'BFG9000',
+      8: 'CHAINSAW',
+    };
+    const WEAPON_BITS = [
+      0,
+      INPUT.WEAPON_1,
+      INPUT.WEAPON_2,
+      INPUT.WEAPON_3,
+      INPUT.WEAPON_4,
+      INPUT.WEAPON_5,
+      INPUT.WEAPON_6,
+      INPUT.WEAPON_7,
+    ];
 
     const stage = document.getElementById('stage');
     const canvas = document.getElementById('screen');
@@ -367,6 +398,8 @@
     const elKeyRed = document.getElementById('key-red');
     const elFps = document.getElementById('st-fps');
     const elHash = document.getElementById('st-hash');
+    const btnSave = document.getElementById('btn-save');
+    const btnLoad = document.getElementById('btn-load');
     const btnMute = document.getElementById('btn-mute');
     const btnMusic = document.getElementById('btn-music');
     const btnVsync = document.getElementById('btn-vsync');
@@ -380,6 +413,7 @@
 
     let wadLabel = 'demo.wad';
     let currentMapName = '';
+    let currentWeaponId = 2;
     let lastAlive = true;
     let loadGeneration = 0;
     let activeFetchController = null;
@@ -462,8 +496,10 @@
         elArmor.textContent = armorText;
       }
 
-      const wpn = WEAPON_NAMES[st.weapon ?? 2] ?? 'PISTOL';
-      const ammoText = st.weapon === 1 ? `— · ${wpn}` : `${st.ammo ?? 50} · ${wpn}`;
+      const wpnId = st.weapon ?? 2;
+      currentWeaponId = wpnId;
+      const wpn = WEAPON_NAMES[wpnId] ?? 'PISTOL';
+      const ammoText = (wpnId === 1 || wpnId === 8) ? `— · ${wpn}` : `${st.ammo ?? 50} · ${wpn}`;
       if (ammoText !== hudCache.ammoText) {
         hudCache.ammoText = ammoText;
         elAmmo.textContent = ammoText;
@@ -478,9 +514,9 @@
       const km = st.keys_mask ?? 0;
       if (km !== hudCache.keysMask) {
         hudCache.keysMask = km;
-        elKeyBlue.classList.toggle('on', (km & KEY.BLUE) !== 0);
-        elKeyYellow.classList.toggle('on', (km & KEY.YELLOW) !== 0);
-        elKeyRed.classList.toggle('on', (km & KEY.RED) !== 0);
+        elKeyBlue.classList.toggle('on', (km & (KEY.BLUE | KEY.BLUE_SKULL)) !== 0);
+        elKeyYellow.classList.toggle('on', (km & (KEY.YELLOW | KEY.YELLOW_SKULL)) !== 0);
+        elKeyRed.classList.toggle('on', (km & (KEY.RED | KEY.RED_SKULL)) !== 0);
       }
 
       if (st.frame_hash_exact && st.frame_hash_exact !== 0n) {
@@ -504,6 +540,93 @@
     function blitPixels(pixels) {
       img.data.set(pixels);
       ctx.putImageData(img, 0, 0);
+    }
+
+    function isPwadBuffer(bytes) {
+      return (
+        bytes &&
+        bytes.length >= 12 &&
+        bytes[0] === 0x50 &&
+        bytes[1] === 0x57 &&
+        bytes[2] === 0x41 &&
+        bytes[3] === 0x44
+      );
+    }
+
+    function saveStorageKey() {
+      return `blooddoom_quicksave:${wadLabel}`;
+    }
+
+    function doQuickSave() {
+      if (!engine.isActive()) return;
+      try {
+        const json = engine.save();
+        localStorage.setItem(saveStorageKey(), json);
+        setNotice(
+          `Quicksaved ${currentMapName || wadLabel} (${(json.length / 1024).toFixed(1)} KiB) — press F9 or Load to restore`
+        );
+      } catch (err) {
+        setNotice(`Quicksave failed: ${err.message}`);
+      }
+    }
+
+    function doQuickLoad() {
+      if (!engine.isActive()) return;
+      try {
+        const json = localStorage.getItem(saveStorageKey());
+        if (!json) {
+          setNotice(`No quicksave found for ${wadLabel} (press F6 or Save first)`);
+          return;
+        }
+        const snap = engine.load(json);
+        accumMs = 0;
+        lastTs = performance.now();
+        pendingYawMrad = 0;
+        blitPixels(snap.pixels);
+        updateStatusHud(snap.status);
+        setNotice(
+          `Quickloaded ${snap.status.map_name} (tick ${snap.status.ticks}, HP ${snap.status.health}%)`
+        );
+      } catch (err) {
+        setNotice(`Quickload failed: ${err.message}`);
+      }
+    }
+
+    function loadPwad(bytes, label) {
+      if (!engine.isActive()) {
+        return loadWad(bytes, label);
+      }
+      try {
+        const t0 = performance.now();
+        const res = engine.addPwad(bytes);
+        const ms = performance.now() - t0;
+        const baseLabel = wadLabel.split(' + ')[0];
+        wadLabel = `${baseLabel} + ${label}`;
+        accumMs = 0;
+        lastTs = performance.now();
+        pendingYawMrad = 0;
+        const aOverlay = audio.overlayWad(bytes);
+        blitPixels(res.pixels);
+        updateStatusHud(res.status);
+        const audioNote = (aOverlay.musicAdded > 0 || aOverlay.sfxAdded > 0)
+          ? ` · +${aOverlay.musicAdded} tracks, +${aOverlay.sfxAdded} SFX`
+          : '';
+        setNotice(
+          `Overlayed PWAD ${label} onto ${baseLabel} (${res.status.map_name}: ` +
+          `${res.status.linedefs} linedefs, ${res.status.sectors} sectors) in ${ms.toFixed(1)}ms${audioNote}`
+        );
+        return true;
+      } catch (err) {
+        setNotice(`Error overlaying PWAD ${label}: ${err.message}`);
+        return false;
+      }
+    }
+
+    function loadWadOrPwad(bytes, label) {
+      if (isPwadBuffer(bytes) && engine.isActive()) {
+        return loadPwad(bytes, label);
+      }
+      return loadWad(bytes, label);
     }
 
     function loadWad(bytes, label) {
@@ -571,7 +694,16 @@
     //   immediately reverses direction instead of cancelling out while old momentum carries you.
     // - `pendingYawMrad`: floating-point milliradian accumulator so slow mouse motion never loses
     //   sub-pixel/sub-mrad drift to rounding, and fast flicks carry cleanly across tics.
-    const ACTION_MASK = INPUT.USE | INPUT.FIRE | INPUT.WEAPON_1 | INPUT.WEAPON_2 | INPUT.WEAPON_3 | INPUT.WEAPON_4;
+    const ACTION_MASK =
+      INPUT.USE |
+      INPUT.FIRE |
+      INPUT.WEAPON_1 |
+      INPUT.WEAPON_2 |
+      INPUT.WEAPON_3 |
+      INPUT.WEAPON_4 |
+      INPUT.WEAPON_5 |
+      INPUT.WEAPON_6 |
+      INPUT.WEAPON_7;
     const keys = new Set();
     let mouseDown = false;
     let queuedActionBits = 0;
@@ -580,8 +712,33 @@
     let lastFwdBit = 0;
     let lastStrafeBit = 0;
     let lastTurnBit = 0;
+    let wheelAccum = 0;
+    let wheelTargetSlot = 2;
+    let lastWheelTs = 0;
+    let cheatBuf = '';
     const MOUSE_SENS_MRAD_PER_PX = 2.6;
     const MAX_TURN_MRAD = 3142; // ~180 deg per 35Hz tic; any excess carries cleanly to next tic
+
+    const CHEAT_REGEX = /(IDDQD|IDKFA|IDFA|IDCLIP|IDSPISPOPD|IDCLEV\d\d|IDDT|IDCHOPPERS|IDBEHOLD[VSIRAL])$/;
+
+    function feedCheatChar(key) {
+      if (!engine.isActive() || !key || key.length !== 1) return;
+      if (!/[a-z0-9]/i.test(key)) return;
+      cheatBuf = (cheatBuf + key.toUpperCase()).slice(-12);
+      const m = cheatBuf.match(CHEAT_REGEX);
+      if (!m) return;
+      const code = m[1];
+      cheatBuf = '';
+      try {
+        const res = engine.cheat(code);
+        if (res.ok && res.message) {
+          setNotice(`CHEAT ${code}: ${res.message}`);
+          const snap = engine.snapshot();
+          blitPixels(snap.pixels);
+          updateStatusHud(snap.status);
+        }
+      } catch (_) { /* ignore */ }
+    }
 
     function consumeTicTurnMrad() {
       if (!lastAlive) {
@@ -612,7 +769,7 @@
     }
 
     const PREVENT_CODES = new Set([
-      'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
+      'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F6', 'F9',
     ]);
 
     function codeToBit(code) {
@@ -636,6 +793,9 @@
         case 'Digit2': return INPUT.WEAPON_2;
         case 'Digit3': return INPUT.WEAPON_3;
         case 'Digit4': return INPUT.WEAPON_4;
+        case 'Digit5': return INPUT.WEAPON_5;
+        case 'Digit6': return INPUT.WEAPON_6;
+        case 'Digit7': return INPUT.WEAPON_7;
         default: return 0;
       }
     }
@@ -664,6 +824,30 @@
       } else if (PREVENT_CODES.has(e.code)) {
         e.preventDefault();
       }
+      if (e.code === 'Tab' && !e.repeat) {
+        e.preventDefault();
+        blurActiveButton();
+        if (engine.isActive()) engine.toggleAutomap();
+        return;
+      }
+      if ((e.code === 'Equal' || e.code === 'NumpadAdd') && engine.isActive()) {
+        engine.zoomAutomap(1);
+        return;
+      }
+      if ((e.code === 'Minus' || e.code === 'NumpadSubtract') && engine.isActive()) {
+        engine.zoomAutomap(-1);
+        return;
+      }
+      if (e.code === 'F6' && !e.repeat) {
+        e.preventDefault();
+        doQuickSave();
+        return;
+      }
+      if (e.code === 'F9' && !e.repeat) {
+        e.preventDefault();
+        doQuickLoad();
+        return;
+      }
       if (e.code === 'KeyM' && !e.repeat) {
         audio.toggleSfxMute();
         syncAudioButtons();
@@ -677,6 +861,9 @@
       if (e.code === 'KeyU' && !e.repeat) {
         toggleUncapped();
         return;
+      }
+      if (!e.repeat && !e.ctrlKey) {
+        feedCheatChar(e.key);
       }
       keys.add(e.code);
       const bit = codeToBit(e.code);
@@ -754,6 +941,26 @@
       if (e.button === 0) mouseDown = false;
     });
 
+    // Mouse wheel weapon cycling (1..7)
+    window.addEventListener('wheel', (e) => {
+      if (document.pointerLockElement !== canvas && e.target !== canvas) return;
+      if (!engine.isActive() || !lastAlive) return;
+      e.preventDefault();
+      const dy = e.deltaY || 0;
+      if (!Number.isFinite(dy) || dy === 0) return;
+      wheelAccum += dy;
+      if (Math.abs(wheelAccum) < 24) return;
+      const dir = wheelAccum > 0 ? 1 : -1;
+      wheelAccum = 0;
+      const now = performance.now();
+      if (now - lastWheelTs > 600) {
+        wheelTargetSlot = currentWeaponId === 8 ? 1 : Math.max(1, Math.min(7, currentWeaponId));
+      }
+      lastWheelTs = now;
+      wheelTargetSlot = ((wheelTargetSlot - 1 + dir + 7) % 7) + 1;
+      queuedActionBits |= WEAPON_BITS[wheelTargetSlot];
+    }, { passive: false });
+
     // Click Parity Hash readout to recompute exact FNV-1a hash on demand (zero hot-loop cost)
     elHash.addEventListener('click', () => {
       try {
@@ -768,6 +975,16 @@
     }
 
     // Toolbar buttons
+    btnSave.addEventListener('click', () => {
+      unlockAudio();
+      doQuickSave();
+    });
+
+    btnLoad.addEventListener('click', () => {
+      unlockAudio();
+      doQuickLoad();
+    });
+
     btnMute.addEventListener('click', () => {
       unlockAudio();
       audio.toggleSfxMute();
@@ -828,13 +1045,23 @@
       fileInput.click();
     });
 
+    document.getElementById('btn-doom1').addEventListener('click', async () => {
+      unlockAudio();
+      const gen = beginLoadGeneration();
+      setNotice('Loading DOOM Shareware v1.9 (doom1.wad)...');
+      const outcome = await tryFetchWad(['./assets/doom1.wad', './doom1.wad'], 'doom1.wad', gen);
+      if (outcome === 'loaded' || outcome === 'stale' || outcome === 'error') return;
+      setNotice('doom1.wad not served at ./assets/doom1.wad — select a local doom1.wad file:');
+      fileInput.click();
+    });
+
     document.getElementById('btn-freedoom').addEventListener('click', async () => {
       unlockAudio();
       const gen = beginLoadGeneration();
-      setNotice('Loading DOOM Shareware E1M1 (doom1.wad)...');
-      const outcome = await tryFetchWad(['./assets/doom1.wad', './doom1.wad'], 'doom1.wad', gen);
+      setNotice('Loading open-source Freedoom E1M1 (freedoom1.wad)...');
+      const outcome = await tryFetchWad(['./assets/freedoom1.wad', './freedoom1.wad'], 'freedoom1.wad', gen);
       if (outcome === 'loaded' || outcome === 'stale' || outcome === 'error') return;
-      setNotice('doom1.wad not served at ./assets/doom1.wad — select a local .wad file:');
+      setNotice('freedoom1.wad not served at ./assets/freedoom1.wad — select a local .wad file:');
       fileInput.click();
     });
 
@@ -846,10 +1073,10 @@
       const buf = new Uint8Array(await file.arrayBuffer());
       fileInput.value = '';
       if (gen !== loadGeneration) return;
-      loadWad(buf, file.name);
+      loadWadOrPwad(buf, file.name);
     });
 
-    // Drag-and-drop .wad
+    // Drag-and-drop .wad (IWAD or PWAD overlay)
     let dragDepth = 0;
     window.addEventListener('dragenter', (e) => {
       e.preventDefault();
@@ -872,7 +1099,7 @@
       const gen = beginLoadGeneration();
       const buf = new Uint8Array(await file.arrayBuffer());
       if (gen !== loadGeneration) return;
-      loadWad(buf, file.name);
+      loadWadOrPwad(buf, file.name);
     });
 
     // Deterministic 35 Hz DOOM simulation + silky native-refresh (or Uncapped) interpolated render loop
@@ -974,7 +1201,16 @@
           steps++;
         }
         if (accumMs > TIC_MS * 3) accumMs = 0;
-        if (sfxMask) audio.playMask(sfxMask);
+        if (sfxMask) {
+          const spatial = engine.drainSfx();
+          if (spatial && spatial.length > 0) {
+            audio.playSpatialEvents(spatial);
+          } else if (spatial === null) {
+            audio.playMask(sfxMask & ~SFX_HAS_SPATIAL_BIT);
+          } else if ((sfxMask & ~SFX_HAS_SPATIAL_BIT) !== 0) {
+            audio.playMask(sfxMask & ~SFX_HAS_SPATIAL_BIT);
+          }
+        }
 
         // 2. Render EVERY frame with sub-tic interpolation + zero-latency mouse yaw
         const alpha = Math.min(1, Math.max(0, accumMs / TIC_MS));
@@ -999,7 +1235,12 @@
           latest = engine.step(mask, turnMrad);
           const stepMs = performance.now() - t0;
           emaRenderMs = emaRenderMs * 0.88 + stepMs * 0.12;
-          if (latest.status.sound_events) audio.playMask(latest.status.sound_events);
+          const sp = latest.status.spatial_sfx;
+          if (sp && sp.length > 0) {
+            audio.playSpatialEvents(sp);
+          } else if (latest.status.sound_events) {
+            audio.playMask(latest.status.sound_events);
+          }
           accumMs -= TIC_MS;
           steps++;
         }
@@ -1023,13 +1264,17 @@
     }
 
     // Boot immediately into built-in demo IWAD so UI/controls are interactive right away,
-    // then fetch DOOM Shareware v1.9 (doom1.wad, 4 MB) asynchronously with generation
-    // tracking so clicking Demo or dropping a .WAD cancels/discards the startup fetch cleanly.
-    // Users may drag-and-drop or open their own local doom1.wad or any compatible .wad at any time.
+    // then fetch official DOOM Shareware v1.9 (doom1.wad) -> Freedoom Phase 1 asynchronously
+    // with generation tracking so clicking Demo or dropping a .WAD cancels/discards cleanly.
     loadWad(null, 'demo.wad');
     scheduleNext(loopToken);
     const bootGen = beginLoadGeneration();
-    tryFetchWad(['./assets/doom1.wad', './doom1.wad'], 'doom1.wad', bootGen);
+    (async () => {
+      const outcome = await tryFetchWad(['./assets/doom1.wad', './doom1.wad'], 'doom1.wad', bootGen);
+      if (outcome === 'not_found' && bootGen === loadGeneration) {
+        await tryFetchWad(['./assets/freedoom1.wad', './freedoom1.wad'], 'freedoom1.wad', bootGen);
+      }
+    })();
   </script>
 </body>
 </html>

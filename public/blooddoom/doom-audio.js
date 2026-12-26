@@ -11,9 +11,10 @@
  *     - Punchy sub+saw electric bass
  *     - Full rock drum kit on channel 15 (kick, snare, hi-hats, toms, crash/ride cymbals)
  *     - Organ, strings, brass, lead, pad, piano patches across all 128 GM programs
- *     - 32-voice cap with smooth voice stealing & WebAudio lookahead scheduling (zero jitter)
+ *     - 24-voice cap with smooth voice stealing & WebAudio lookahead scheduling (zero jitter)
  *  4. Authentic WAD DMX 8-bit PCM SFX decoder (`DSPISTOL`, `DSSHOTGN`, `DSDOROPN`, `DSITEMUP`, etc.)
- *     with automatic procedural synth fallback when playing the built-in `demo.wad`.
+ *     with 3D spatial StereoPannerNode panning, distance attenuation, per-origin S_StopSound cutoff,
+ *     and automatic procedural synth fallback when playing the built-in `demo.wad`.
  */
 
 export const SFX_BITS = Object.freeze({
@@ -33,22 +34,130 @@ export const SFX_BITS = Object.freeze({
   BARREL_EXPLODE: 8192,
 });
 
+export const SFX_ID = Object.freeze({
+  PISTOL: 1,
+  SHOTGUN: 2,
+  PUNCH: 3,
+  SAWUP: 4,
+  SAWHIT: 5,
+  RLAUNC: 6,
+  RXPLOD: 7,
+  PLASMA: 8,
+  BFG: 9,
+  DOROPN: 10,
+  DORCLS: 11,
+  PSTART: 12,
+  PSTOP: 13,
+  SWTCHN: 14,
+  ITEMUP: 15,
+  WPNUP: 16,
+  OOF: 17,
+  TELEPT: 18,
+  PLPAIN: 19,
+  PLDETH: 20,
+  POSIT1: 21,
+  POSIT2: 22,
+  POSIT3: 23,
+  POPAIN: 24,
+  PODTH1: 25,
+  PODTH2: 26,
+  PODTH3: 27,
+  BGSIT1: 28,
+  BGSIT2: 29,
+  BGDTH1: 30,
+  BGDTH2: 31,
+  SGTSIT: 32,
+  SGTATK: 33,
+  DMPAIN: 34,
+  SGTDTH: 35,
+  CACSIT: 36,
+  CACDTH: 37,
+  BRSSIT: 38,
+  BRSDTH: 39,
+  SKLATK: 40,
+  FIRSHT: 41,
+  FIRXPL: 42,
+  BAREXP: 43,
+});
+
+// Vanilla DOOM s_sound.c does not apply random pitch shift to itemup, wpnup, or tink.
+const NO_PITCH_SHIFT_LUMPS = new Set(['DSITEMUP', 'DSWPNUP', 'DSTINK']);
+
+export const SFX_ID_TABLE = Object.freeze({
+  [SFX_ID.PISTOL]: { lumps: ['DSPISTOL'], gain: 0.88, proc: 'pistol' },
+  [SFX_ID.SHOTGUN]: { lumps: ['DSSHOTGN'], gain: 0.95, proc: 'shotgun' },
+  [SFX_ID.PUNCH]: { lumps: ['DSPUNCH'], gain: 0.85, proc: 'punch' },
+  [SFX_ID.SAWUP]: { lumps: ['DSSAWUP', 'DSSAWIDL', 'DSSAWFUL'], gain: 0.85, proc: 'sawup' },
+  [SFX_ID.SAWHIT]: { lumps: ['DSSAWHIT', 'DSSAWFUL'], gain: 0.88, proc: 'sawhit' },
+  [SFX_ID.RLAUNC]: { lumps: ['DSRLAUNC'], gain: 0.95, proc: 'rlaunc' },
+  [SFX_ID.RXPLOD]: { lumps: ['DSRXPLOD', 'DSBAREXP'], gain: 0.98, proc: 'explode' },
+  [SFX_ID.PLASMA]: { lumps: ['DSPLASMA'], gain: 0.86, proc: 'plasma' },
+  [SFX_ID.BFG]: { lumps: ['DSBFG'], gain: 0.96, proc: 'bfg' },
+  [SFX_ID.DOROPN]: { lumps: ['DSDOROPN'], gain: 0.84, proc: 'door_open' },
+  [SFX_ID.DORCLS]: { lumps: ['DSDORCLS'], gain: 0.84, proc: 'door_close' },
+  [SFX_ID.PSTART]: { lumps: ['DSPSTART'], gain: 0.82, proc: 'lift_start' },
+  [SFX_ID.PSTOP]: { lumps: ['DSPSTOP'], gain: 0.82, proc: 'lift_stop' },
+  [SFX_ID.SWTCHN]: { lumps: ['DSSWTCHN'], gain: 0.85, proc: 'switch' },
+  [SFX_ID.ITEMUP]: { lumps: ['DSITEMUP'], gain: 0.85, proc: 'pickup', noPitch: true },
+  [SFX_ID.WPNUP]: { lumps: ['DSWPNUP'], gain: 0.88, proc: 'wpnup', noPitch: true },
+  [SFX_ID.OOF]: { lumps: ['DSOOF', 'DSNOWAY'], gain: 0.84, proc: 'oof' },
+  [SFX_ID.TELEPT]: { lumps: ['DSTELEPT'], gain: 0.92, proc: 'teleport' },
+  [SFX_ID.PLPAIN]: { lumps: ['DSPLPAIN'], gain: 0.92, proc: 'player_pain' },
+  [SFX_ID.PLDETH]: { lumps: ['DSPLDETH', 'DSPDIEHI'], gain: 0.95, proc: 'player_death' },
+  [SFX_ID.POSIT1]: { lumps: ['DSPOSIT1'], gain: 0.86, proc: 'monster_sight' },
+  [SFX_ID.POSIT2]: { lumps: ['DSPOSIT2', 'DSPOSIT1'], gain: 0.86, proc: 'monster_sight' },
+  [SFX_ID.POSIT3]: { lumps: ['DSPOSIT3', 'DSPOSIT1'], gain: 0.86, proc: 'monster_sight' },
+  [SFX_ID.POPAIN]: { lumps: ['DSPOPAIN'], gain: 0.84, proc: 'monster_pain' },
+  [SFX_ID.PODTH1]: { lumps: ['DSPODTH1'], gain: 0.88, proc: 'monster_death' },
+  [SFX_ID.PODTH2]: { lumps: ['DSPODTH2', 'DSPODTH1'], gain: 0.88, proc: 'monster_death' },
+  [SFX_ID.PODTH3]: { lumps: ['DSPODTH3', 'DSPODTH1'], gain: 0.88, proc: 'monster_death' },
+  [SFX_ID.BGSIT1]: { lumps: ['DSBGSIT1'], gain: 0.86, proc: 'imp_sight' },
+  [SFX_ID.BGSIT2]: { lumps: ['DSBGSIT2', 'DSBGSIT1'], gain: 0.86, proc: 'imp_sight' },
+  [SFX_ID.BGDTH1]: { lumps: ['DSBGDTH1'], gain: 0.88, proc: 'monster_death' },
+  [SFX_ID.BGDTH2]: { lumps: ['DSBGDTH2', 'DSBGDTH1'], gain: 0.88, proc: 'monster_death' },
+  [SFX_ID.SGTSIT]: { lumps: ['DSSGTSIT'], gain: 0.88, proc: 'demon_sight' },
+  [SFX_ID.SGTATK]: { lumps: ['DSSGTATK'], gain: 0.88, proc: 'demon_bite' },
+  [SFX_ID.DMPAIN]: { lumps: ['DSDMPAIN'], gain: 0.85, proc: 'demon_pain' },
+  [SFX_ID.SGTDTH]: { lumps: ['DSSGTDTH'], gain: 0.90, proc: 'demon_death' },
+  [SFX_ID.CACSIT]: { lumps: ['DSCACSIT', 'DSBGSIT1'], gain: 0.90, proc: 'caco_sight' },
+  [SFX_ID.CACDTH]: { lumps: ['DSCACDTH', 'DSBGDTH1'], gain: 0.90, proc: 'demon_death' },
+  [SFX_ID.BRSSIT]: { lumps: ['DSBRSSIT'], gain: 0.95, proc: 'baron_sight' },
+  [SFX_ID.BRSDTH]: { lumps: ['DSBRSDTH'], gain: 0.95, proc: 'baron_death' },
+  [SFX_ID.SKLATK]: { lumps: ['DSSKLATK', 'DSSGTATK'], gain: 0.88, proc: 'skl_atk' },
+  [SFX_ID.FIRSHT]: { lumps: ['DSFIRSHT'], gain: 0.84, proc: 'fireball' },
+  [SFX_ID.FIRXPL]: { lumps: ['DSFIRXPL'], gain: 0.88, proc: 'firexpl' },
+  [SFX_ID.BAREXP]: { lumps: ['DSBAREXP'], gain: 0.98, proc: 'explode' },
+});
+
 const SFX_TO_LUMPS = [
-  [SFX_BITS.PISTOL, ['DSPISTOL'], 0.88],
-  [SFX_BITS.SHOTGUN, ['DSSHOTGN'], 0.95],
-  [SFX_BITS.PUNCH, ['DSPUNCH'], 0.85],
-  [SFX_BITS.DOOR_OPEN, ['DSDOROPN'], 0.82],
-  [SFX_BITS.DOOR_CLOSE, ['DSDORCLS'], 0.82],
-  [SFX_BITS.LIFT, ['DSPSTART'], 0.8],
-  [SFX_BITS.SWITCH, ['DSSWTCHN'], 0.85],
-  [SFX_BITS.PICKUP, ['DSITEMUP'], 0.85],
-  [SFX_BITS.MONSTER_SIGHT, ['DSPOSIT1', 'DSPOSIT2', 'DSPOSIT3', 'DSBGSIT1'], 0.85],
-  [SFX_BITS.MONSTER_PAIN, ['DSPOPAIN', 'DSDMPAIN'], 0.82],
-  [SFX_BITS.MONSTER_DEATH, ['DSPODTH1', 'DSPODTH2', 'DSPODTH3', 'DSBGDTH1'], 0.88],
-  [SFX_BITS.FIREBALL, ['DSFIRSHT'], 0.82],
-  [SFX_BITS.PLAYER_PAIN, ['DSPLPAIN'], 0.9],
-  [SFX_BITS.BARREL_EXPLODE, ['DSBAREXP'], 0.98],
+  [SFX_BITS.PISTOL, ['DSPISTOL'], 0.88, 'pistol'],
+  [SFX_BITS.SHOTGUN, ['DSSHOTGN'], 0.95, 'shotgun'],
+  [SFX_BITS.PUNCH, ['DSPUNCH'], 0.85, 'punch'],
+  [SFX_BITS.DOOR_OPEN, ['DSDOROPN'], 0.82, 'door_open'],
+  [SFX_BITS.DOOR_CLOSE, ['DSDORCLS'], 0.82, 'door_close'],
+  [SFX_BITS.LIFT, ['DSPSTART'], 0.8, 'lift_start'],
+  [SFX_BITS.SWITCH, ['DSSWTCHN'], 0.85, 'switch'],
+  [SFX_BITS.PICKUP, ['DSITEMUP'], 0.85, 'pickup'],
+  [SFX_BITS.MONSTER_SIGHT, ['DSPOSIT1', 'DSPOSIT2', 'DSPOSIT3', 'DSBGSIT1'], 0.85, 'monster_sight'],
+  [SFX_BITS.MONSTER_PAIN, ['DSPOPAIN', 'DSDMPAIN'], 0.82, 'monster_pain'],
+  [SFX_BITS.MONSTER_DEATH, ['DSPODTH1', 'DSPODTH2', 'DSPODTH3', 'DSBGDTH1'], 0.88, 'monster_death'],
+  [SFX_BITS.FIREBALL, ['DSFIRSHT'], 0.82, 'fireball'],
+  [SFX_BITS.PLAYER_PAIN, ['DSPLPAIN'], 0.9, 'player_pain'],
+  [SFX_BITS.BARREL_EXPLODE, ['DSBAREXP'], 0.98, 'explode'],
 ];
+
+// Ultimate Doom Episode 4 spmus[] track mapping (s_sound.c:218-237)
+export const EPISODE4_SPMUS = Object.freeze({
+  E4M1: 'D_E3M4',
+  E4M2: 'D_E3M2',
+  E4M3: 'D_E3M3',
+  E4M4: 'D_E1M5',
+  E4M5: 'D_E2M7',
+  E4M6: 'D_E2M4',
+  E4M7: 'D_E2M6',
+  E4M8: 'D_E2M5',
+  E4M9: 'D_E1M9',
+});
 
 const DOOM2_MAP_MUSIC = Object.freeze({
   MAP01: 'D_RUNNIN', MAP02: 'D_STALKS', MAP03: 'D_COUNTD', MAP04: 'D_BETWEE',
@@ -65,6 +174,7 @@ export function mapNameToMusicLump(mapName) {
   if (!mapName || typeof mapName !== 'string') return 'D_E1M1';
   const upper = mapName.trim().toUpperCase();
   if (DOOM2_MAP_MUSIC[upper]) return DOOM2_MAP_MUSIC[upper];
+  if (EPISODE4_SPMUS[upper]) return EPISODE4_SPMUS[upper];
   if (/^E\dM\d$/.test(upper)) return `D_${upper}`;
   if (upper.startsWith('D_')) return upper;
   return 'D_E1M1';
@@ -256,10 +366,11 @@ export function parseMus(lumpBytes) {
       const sys = lumpBytes[pos++] & 0x7f;
       events.push({ timeSec, tick, type: 'system', channel: ch, controller: sys });
     } else if (evType === 4) {
-      // Change Controller
+      // Change Controller (vanilla mus2mid.c:371-376 clamps controller values with bit 7 set to 0x7F)
       if (pos + 1 >= scoreEnd) break;
       const ctrl = lumpBytes[pos++] & 0x7f;
-      const val = lumpBytes[pos++] & 0x7f;
+      const rawVal = lumpBytes[pos++];
+      const val = (rawVal & 0x80) !== 0 ? 0x7f : rawVal;
       if (ctrl === 0) {
         events.push({ timeSec, tick, type: 'program', channel: ch, patch: val });
       } else {
@@ -1258,9 +1369,10 @@ export class DoomAudio {
     this.unlocked = false;
 
     this.sfxDebounceMs = options.sfxDebounceMs ?? 30;
-    this.maxSfxVoices = options.maxSfxVoices ?? 12;
+    this.maxSfxVoices = options.maxSfxVoices ?? 16;
     this._lastSfxTime = new Map();
     this._activeSfxVoices = [];
+    this._originVoices = new Map();
 
     this.musicLumps = new Map();
     this.parsedTracks = new Map();
@@ -1298,6 +1410,7 @@ export class DoomAudio {
     if (this.sequencer) {
       this.sequencer.stop();
     }
+    this._stopAllOriginSounds();
     this._lastSfxTime.clear();
     this.musicLumps.clear();
     this.parsedTracks.clear();
@@ -1317,6 +1430,29 @@ export class DoomAudio {
       this.currentMap = null;
       this.setMap(m);
     }
+  }
+
+  /** Overlays a PWAD's music & DMX SFX lumps on top of the active IWAD (last-wins). */
+  overlayWad(pwadBytes) {
+    if (!pwadBytes || pwadBytes.length < 12) return { musicAdded: 0, sfxAdded: 0 };
+    const { music, sfx } = parseWadAudioLumps(pwadBytes);
+    let currentTrackReplaced = false;
+    for (const [k, v] of music) {
+      this.musicLumps.set(k, v);
+      this.parsedTracks.delete(k);
+      if (k === this.currentTrackName) currentTrackReplaced = true;
+    }
+    for (const [k, v] of sfx) {
+      this.sfxRawLumps.set(k, v);
+      this.sfxDecoded.delete(k);
+      this.sfxBuffers.delete(k);
+    }
+    if (currentTrackReplaced && this.currentMap) {
+      const m = this.currentMap;
+      this.currentTrackName = null;
+      this._startTrackForMap(m);
+    }
+    return { musicAdded: music.size, sfxAdded: sfx.size };
   }
 
   _handleContextStateChange() {
@@ -1540,6 +1676,30 @@ export class DoomAudio {
     }
   }
 
+  _stopAllOriginSounds() {
+    if (this._originVoices.size === 0) return;
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    for (const voice of this._originVoices.values()) {
+      if (voice && !voice.ended) {
+        voice.ended = true;
+        try { voice.kill(now, 0.006); } catch (_) { /* ignore */ }
+      }
+    }
+    this._originVoices.clear();
+  }
+
+  _stopOriginSound(origin, now) {
+    if (!origin) return;
+    const prev = this._originVoices.get(origin);
+    if (prev && !prev.ended) {
+      prev.ended = true;
+      try {
+        prev.kill(now, 0.006);
+      } catch (_) { /* ignore */ }
+    }
+    this._originVoices.delete(origin);
+  }
+
   _pruneSfxVoices(now) {
     if (this._activeSfxVoices.length === 0) return;
     let write = 0;
@@ -1547,6 +1707,8 @@ export class DoomAudio {
       const v = this._activeSfxVoices[i];
       if (!v.ended && v.stopAt > now) {
         this._activeSfxVoices[write++] = v;
+      } else if (v.origin && this._originVoices.get(v.origin) === v) {
+        this._originVoices.delete(v.origin);
       }
     }
     this._activeSfxVoices.length = write;
@@ -1558,54 +1720,105 @@ export class DoomAudio {
       const victim = this._activeSfxVoices.shift();
       if (victim && !victim.ended) {
         victim.ended = true;
+        if (victim.origin && this._originVoices.get(victim.origin) === victim) {
+          this._originVoices.delete(victim.origin);
+        }
         try {
-          victim.kill(now);
+          victim.kill(now, 0.006);
         } catch (_) { /* ignore */ }
       }
     }
   }
 
-  _playWadSfx(candidates, volume = 0.85) {
-    const available = candidates.filter((name) => this.sfxRawLumps.has(name));
-    if (available.length === 0) return false;
-    const chosen = available[this._nextRand() % available.length];
+  _connectSpatialOut(node, panVal, now) {
+    let panner = null;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      panner = this.ctx.createStereoPanner();
+      if (panner.pan) {
+        panner.pan.value = panVal;
+        if (typeof panner.pan.setValueAtTime === 'function') {
+          panner.pan.setValueAtTime(panVal, now);
+        }
+      }
+      node.connect(panner);
+      panner.connect(this.sfxGain);
+    } else {
+      node.connect(this.sfxGain);
+    }
+    return panner;
+  }
+
+  _playWadSfx(candidates, volume = 0.85, pan = 0, origin = 0, preferFirst = false, noPitchOverride = false) {
+    let chosen = null;
+    if (preferFirst) {
+      for (const name of candidates) {
+        if (this.sfxRawLumps.has(name)) {
+          chosen = name;
+          break;
+        }
+      }
+    } else {
+      const available = candidates.filter((name) => this.sfxRawLumps.has(name));
+      if (available.length > 0) {
+        chosen = available[this._nextRand() % available.length];
+      }
+    }
+    if (!chosen) return false;
     const buf = this._getSfxBuffer(chosen);
     if (!buf) return false;
 
     const now = this.ctx.currentTime;
+    if (origin > 0) {
+      this._stopOriginSound(origin, now);
+    }
     this._stealSfxVoiceIfNeeded(now);
 
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    // Slight classic DOOM pitch variation (±4%)
-    const rate = 0.96 + (this._nextRand() % 80) / 1000;
+    // Vanilla s_sound.c: no random pitch shift for DSITEMUP / DSWPNUP / DSTINK
+    const noPitch = noPitchOverride || NO_PITCH_SHIFT_LUMPS.has(chosen);
+    const rate = noPitch ? 1.0 : (0.96 + (this._nextRand() % 80) / 1000);
     src.playbackRate.value = rate;
+
     const g = this.ctx.createGain();
     g.gain.value = volume;
     src.connect(g);
-    g.connect(this.sfxGain);
+    const panVal = Math.max(-1, Math.min(1, pan || 0));
+    const panner = this._connectSpatialOut(g, panVal, now);
 
     const dur = (typeof buf.duration === 'number' && buf.duration > 0)
       ? buf.duration / rate
       : 0.5;
     const voice = {
+      origin,
+      lump: chosen,
       stopAt: now + dur + 0.02,
       ended: false,
-      kill: (t) => {
+      kill: (t, fadeSec = 0.006) => {
         try {
           if (typeof g.gain.cancelAndHoldAtTime === 'function') g.gain.cancelAndHoldAtTime(t);
           else g.gain.cancelScheduledValues(t);
           g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
-          g.gain.linearRampToValueAtTime(0.0001, t + 0.01);
-          src.stop(t + 0.014);
+          g.gain.linearRampToValueAtTime(0.0001, t + fadeSec);
+          src.stop(t + fadeSec + 0.002);
         } catch (_) { /* ignore */ }
       },
     };
     this._activeSfxVoices.push(voice);
+    if (origin > 0) {
+      this._originVoices.set(origin, voice);
+    }
 
     src.onended = () => {
       voice.ended = true;
-      try { src.disconnect(); g.disconnect(); } catch (_) {}
+      if (origin > 0 && this._originVoices.get(origin) === voice) {
+        this._originVoices.delete(origin);
+      }
+      try {
+        src.disconnect();
+        g.disconnect();
+        if (panner) panner.disconnect();
+      } catch (_) {}
     };
     src.start(now);
     return true;
@@ -1624,7 +1837,7 @@ export class DoomAudio {
     g.gain.linearRampToValueAtTime(gainPeak, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
-    g.connect(this.sfxGain);
+    g.connect(group ? group.bus : this.sfxGain);
     osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
     osc.start(t);
     const stopAt = t + dur + 0.02;
@@ -1651,7 +1864,7 @@ export class DoomAudio {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filt);
     filt.connect(g);
-    g.connect(this.sfxGain);
+    g.connect(group ? group.bus : this.sfxGain);
     src.onended = () => { try { src.disconnect(); filt.disconnect(); g.disconnect(); } catch (_) {} };
     src.start(t);
     const stopAt = t + dur + 0.02;
@@ -1662,101 +1875,243 @@ export class DoomAudio {
     }
   }
 
-  _playProceduralFallback(bit) {
+  _playProceduralKind(kind, volume = 1.0, pan = 0, origin = 0) {
     const now = this.ctx.currentTime;
+    if (origin > 0) {
+      this._stopOriginSound(origin, now);
+    }
     this._stealSfxVoiceIfNeeded(now);
+
+    const bus = this.ctx.createGain();
+    bus.gain.value = Math.max(0.0001, Math.min(1.5, volume));
+    const panVal = Math.max(-1, Math.min(1, pan || 0));
+    const panner = this._connectSpatialOut(bus, panVal, now);
+
     const group = {
+      origin,
+      bus,
+      panner,
       stopAt: now + 0.1,
       ended: false,
       nodes: [],
-      kill: (t) => {
+      kill: (t, fadeSec = 0.006) => {
+        try {
+          if (typeof bus.gain.cancelAndHoldAtTime === 'function') bus.gain.cancelAndHoldAtTime(t);
+          else bus.gain.cancelScheduledValues(t);
+          bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), t);
+          bus.gain.linearRampToValueAtTime(0.0001, t + fadeSec);
+        } catch (_) { /* ignore */ }
         for (const item of group.nodes) {
           try {
-            if (typeof item.gain.gain.cancelAndHoldAtTime === 'function') item.gain.gain.cancelAndHoldAtTime(t);
-            else item.gain.gain.cancelScheduledValues(t);
-            item.gain.gain.setValueAtTime(Math.max(0.0001, item.gain.gain.value), t);
-            item.gain.gain.linearRampToValueAtTime(0.0001, t + 0.01);
-            item.src.stop(t + 0.014);
+            item.src.stop(t + fadeSec + 0.002);
           } catch (_) { /* ignore */ }
         }
       },
     };
-    switch (bit) {
-      case SFX_BITS.PISTOL:
+    switch (kind) {
+      case 'pistol':
         this._noise(0.11, 'bandpass', 1800, 420, 0.45, 0.8, 0, group);
         this._tone('square', 360, 75, 0.09, 0.22, 0, group);
         break;
-      case SFX_BITS.SHOTGUN:
+      case 'shotgun':
         this._noise(0.24, 'lowpass', 1600, 220, 0.6, 0.7, 0, group);
         this._tone('triangle', 145, 36, 0.22, 0.4, 0, group);
         this._noise(0.06, 'bandpass', 2400, 900, 0.16, 2.0, 0.28, group);
         break;
-      case SFX_BITS.PUNCH:
+      case 'punch':
         this._tone('triangle', 150, 42, 0.09, 0.35, 0, group);
         this._noise(0.06, 'lowpass', 500, 120, 0.25, 1.0, 0, group);
         break;
-      case SFX_BITS.DOOR_OPEN:
+      case 'sawup':
+        this._tone('sawtooth', 75, 145, 0.22, 0.22, 0, group);
+        this._noise(0.2, 'bandpass', 420, 880, 0.18, 1.4, 0, group);
+        break;
+      case 'sawhit':
+        this._tone('sawtooth', 140, 98, 0.14, 0.28, 0, group);
+        this._noise(0.14, 'bandpass', 950, 380, 0.28, 1.2, 0, group);
+        break;
+      case 'rlaunc':
+        this._noise(0.28, 'bandpass', 1100, 260, 0.48, 0.9, 0, group);
+        this._tone('sawtooth', 260, 72, 0.24, 0.32, 0, group);
+        break;
+      case 'plasma':
+        this._tone('sawtooth', 980, 220, 0.11, 0.28, 0, group);
+        this._tone('square', 1420, 340, 0.08, 0.16, 0, group);
+        break;
+      case 'bfg':
+        this._tone('sawtooth', 120, 460, 0.38, 0.32, 0, group);
+        this._noise(0.32, 'lowpass', 1500, 160, 0.52, 0.8, 0.22, group);
+        this._tone('triangle', 180, 32, 0.38, 0.42, 0.22, group);
+        break;
+      case 'door_open':
         this._tone('sawtooth', 72, 128, 0.3, 0.16, 0, group);
         this._noise(0.28, 'bandpass', 300, 520, 0.14, 1.8, 0, group);
         break;
-      case SFX_BITS.DOOR_CLOSE:
+      case 'door_close':
         this._tone('sawtooth', 120, 52, 0.26, 0.18, 0, group);
         this._noise(0.12, 'lowpass', 360, 90, 0.22, 1.0, 0.18, group);
         break;
-      case SFX_BITS.LIFT:
+      case 'lift_start':
         this._tone('triangle', 64, 96, 0.18, 0.18, 0, group);
         this._tone('triangle', 96, 62, 0.18, 0.16, 0.18, group);
         break;
-      case SFX_BITS.SWITCH:
+      case 'lift_stop':
+        this._tone('triangle', 96, 42, 0.14, 0.24, 0, group);
+        this._noise(0.08, 'lowpass', 320, 90, 0.18, 1.0, 0, group);
+        break;
+      case 'switch':
         this._tone('square', 640, 220, 0.06, 0.22, 0, group);
         this._noise(0.04, 'highpass', 1600, 2600, 0.14, 1.0, 0, group);
         break;
-      case SFX_BITS.PICKUP:
+      case 'pickup':
         this._tone('square', 523.25, 523.25, 0.055, 0.16, 0, group);
         this._tone('square', 659.25, 659.25, 0.055, 0.16, 0.055, group);
         this._tone('square', 783.99, 1046.5, 0.09, 0.18, 0.11, group);
         break;
-      case SFX_BITS.MONSTER_SIGHT:
-        this._tone('sawtooth', 105, 168, 0.12, 0.22, 0, group);
-        this._tone('sawtooth', 168, 76, 0.18, 0.2, 0.11, group);
+      case 'wpnup':
+        this._tone('square', 330, 440, 0.07, 0.18, 0, group);
+        this._tone('square', 554.37, 880, 0.11, 0.2, 0.07, group);
         break;
-      case SFX_BITS.MONSTER_PAIN:
-        this._tone('sawtooth', 240, 115, 0.13, 0.22, 0, group);
+      case 'oof':
+        this._tone('triangle', 120, 62, 0.11, 0.28, 0, group);
+        this._noise(0.06, 'lowpass', 340, 120, 0.16, 1.0, 0, group);
         break;
-      case SFX_BITS.MONSTER_DEATH:
-        this._tone('sawtooth', 185, 44, 0.36, 0.26, 0, group);
-        this._noise(0.24, 'bandpass', 600, 160, 0.18, 1.2, 0.06, group);
+      case 'teleport':
+        this._tone('sine', 240, 1320, 0.26, 0.24, 0, group);
+        this._noise(0.26, 'bandpass', 1800, 420, 0.26, 2.2, 0.04, group);
         break;
-      case SFX_BITS.FIREBALL:
-        this._noise(0.22, 'bandpass', 1400, 280, 0.32, 1.5, 0, group);
-        this._tone('sine', 340, 130, 0.18, 0.18, 0, group);
-        break;
-      case SFX_BITS.PLAYER_PAIN:
+      case 'player_pain':
         this._tone('sawtooth', 210, 88, 0.17, 0.3, 0, group);
         this._noise(0.11, 'lowpass', 700, 180, 0.25, 1.0, 0, group);
         break;
-      case SFX_BITS.BARREL_EXPLODE:
+      case 'player_death':
+        this._tone('sawtooth', 240, 52, 0.45, 0.32, 0, group);
+        this._noise(0.32, 'lowpass', 820, 120, 0.26, 0.9, 0.05, group);
+        break;
+      case 'monster_sight':
+        this._tone('sawtooth', 105, 168, 0.12, 0.22, 0, group);
+        this._tone('sawtooth', 168, 76, 0.18, 0.2, 0.11, group);
+        break;
+      case 'imp_sight':
+        this._tone('sawtooth', 210, 340, 0.11, 0.2, 0, group);
+        this._tone('sawtooth', 320, 140, 0.16, 0.18, 0.1, group);
+        break;
+      case 'demon_sight':
+        this._tone('sawtooth', 92, 132, 0.18, 0.26, 0, group);
+        this._tone('sawtooth', 125, 58, 0.2, 0.24, 0.14, group);
+        break;
+      case 'demon_bite':
+        this._noise(0.11, 'bandpass', 1100, 320, 0.34, 1.2, 0, group);
+        this._tone('sawtooth', 170, 68, 0.12, 0.24, 0, group);
+        break;
+      case 'demon_pain':
+        this._tone('sawtooth', 160, 74, 0.16, 0.24, 0, group);
+        break;
+      case 'demon_death':
+        this._tone('sawtooth', 140, 36, 0.42, 0.28, 0, group);
+        this._noise(0.28, 'lowpass', 520, 110, 0.22, 1.0, 0.04, group);
+        break;
+      case 'caco_sight':
+        this._tone('sawtooth', 280, 160, 0.24, 0.26, 0, group);
+        this._noise(0.18, 'bandpass', 920, 360, 0.2, 1.4, 0.03, group);
+        break;
+      case 'baron_sight':
+        this._tone('sawtooth', 95, 190, 0.22, 0.34, 0, group);
+        this._tone('sawtooth', 180, 62, 0.3, 0.32, 0.16, group);
+        break;
+      case 'baron_death':
+        this._tone('sawtooth', 130, 32, 0.56, 0.36, 0, group);
+        this._noise(0.38, 'lowpass', 620, 90, 0.28, 0.8, 0.06, group);
+        break;
+      case 'skl_atk':
+        this._tone('sawtooth', 420, 190, 0.24, 0.24, 0, group);
+        this._noise(0.22, 'bandpass', 1500, 480, 0.22, 1.5, 0, group);
+        break;
+      case 'monster_pain':
+        this._tone('sawtooth', 240, 115, 0.13, 0.22, 0, group);
+        break;
+      case 'monster_death':
+        this._tone('sawtooth', 185, 44, 0.36, 0.26, 0, group);
+        this._noise(0.24, 'bandpass', 600, 160, 0.18, 1.2, 0.06, group);
+        break;
+      case 'fireball':
+        this._noise(0.22, 'bandpass', 1400, 280, 0.32, 1.5, 0, group);
+        this._tone('sine', 340, 130, 0.18, 0.18, 0, group);
+        break;
+      case 'firexpl':
+        this._noise(0.22, 'lowpass', 1200, 160, 0.42, 0.9, 0, group);
+        this._tone('triangle', 140, 38, 0.18, 0.28, 0, group);
+        break;
+      case 'explode':
         this._noise(0.52, 'lowpass', 1100, 95, 0.72, 0.6, 0, group);
         this._tone('triangle', 110, 24, 0.45, 0.5, 0, group);
         break;
     }
     if (group.nodes.length > 0) {
       this._activeSfxVoices.push(group);
+      if (origin > 0) {
+        this._originVoices.set(origin, group);
+      }
+    } else {
+      try {
+        bus.disconnect();
+        if (panner) panner.disconnect();
+      } catch (_) { /* ignore */ }
+    }
+  }
+
+  /**
+   * Plays an array of 3D spatialized sound events (`[{id, vol, pan, origin}]`):
+   * - `vol` (0..255): distance-attenuated volume
+   * - `pan` (-100..100): StereoPannerNode left/right panning
+   * - `origin` (0 = global/player, >0 = world mobj/sector): stops any active sound
+   *   from the same origin with a 6ms anti-click fade (vanilla S_StopSound).
+   */
+  playSpatialEvents(events) {
+    if (!events || events.length === 0 || this.sfxMuted || !this.ctx || this.ctx.state !== 'running') {
+      return;
+    }
+    const nowMs = this.ctx.currentTime * 1000;
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (!ev) continue;
+      const spec = SFX_ID_TABLE[ev.id];
+      if (!spec) continue;
+      const volNorm = Math.max(0, Math.min(1, (ev.vol ?? 255) / 255));
+      const gainVal = volNorm * spec.gain;
+      if (gainVal <= 0.001) continue;
+      const panVal = Math.max(-1, Math.min(1, (ev.pan ?? 0) / 100));
+      const origin = ev.origin ? (ev.origin >>> 0) : 0;
+
+      // For global/player sounds (origin === 0), debounce identical IDs within one tic;
+      // for positioned origins (origin > 0), per-origin S_StopSound handles replacement cleanly.
+      if (origin === 0) {
+        const key = `id:${ev.id}`;
+        const lastMs = this._lastSfxTime.get(key);
+        if (lastMs !== undefined && nowMs >= lastMs && (nowMs - lastMs) < this.sfxDebounceMs) {
+          continue;
+        }
+        this._lastSfxTime.set(key, nowMs);
+      }
+
+      if (!this._playWadSfx(spec.lumps, gainVal, panVal, origin, true, !!spec.noPitch)) {
+        this._playProceduralKind(spec.proc, volNorm, panVal, origin);
+      }
     }
   }
 
   playMask(mask) {
     if (!mask || this.sfxMuted || !this.ctx || this.ctx.state !== 'running') return;
     const nowMs = this.ctx.currentTime * 1000;
-    for (const [bit, lumps, vol] of SFX_TO_LUMPS) {
+    for (const [bit, lumps, vol, procKind] of SFX_TO_LUMPS) {
       if (mask & bit) {
         const lastMs = this._lastSfxTime.get(bit);
         if (lastMs !== undefined && nowMs >= lastMs && (nowMs - lastMs) < this.sfxDebounceMs) {
           continue;
         }
         this._lastSfxTime.set(bit, nowMs);
-        if (!this._playWadSfx(lumps, vol)) {
-          this._playProceduralFallback(bit);
+        if (!this._playWadSfx(lumps, vol, 0, 0, false, false)) {
+          this._playProceduralKind(procKind, 1.0, 0, 0);
         }
       }
     }
