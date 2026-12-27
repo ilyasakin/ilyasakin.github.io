@@ -3,14 +3,23 @@
  * Compiles the Wasm module, verifies WebAssembly.Module.imports(mod).length === 0,
  * instantiates with an empty import object `{}`, and exposes the JSON RunRequest/RunResponse ABI.
  */
+const DEFAULT_PREWARM_BYTES = 4 * 1024 * 1024;
+
 export class BloodkitWasm {
   constructor(instance, meta = {}) {
     this.e = instance.exports;
     if (typeof this.e.__wasm_call_ctors === 'function') {
       this.e.__wasm_call_ctors();
     }
+    if (typeof this.e.bloodkit_prewarm_mem === 'function') {
+      this.e.bloodkit_prewarm_mem(DEFAULT_PREWARM_BYTES);
+    }
     this.enc = new TextEncoder();
     this.dec = new TextDecoder();
+    this.memBuf = null;
+    this.u8 = null;
+    this.dv = null;
+    this.syncMem();
     this.meta = {
       byteLength: meta.byteLength ?? 0,
       importCount: meta.importCount ?? 0,
@@ -21,6 +30,15 @@ export class BloodkitWasm {
       loadMs: meta.loadMs ?? 0,
       wasmUrl: meta.wasmUrl ?? './bloodkit.wasm',
     };
+  }
+
+  syncMem() {
+    const buf = this.e.memory.buffer;
+    if (this.memBuf !== buf) {
+      this.memBuf = buf;
+      this.u8 = new Uint8Array(buf);
+      this.dv = new DataView(buf);
+    }
   }
 
   static async load(wasmUrl = './bloodkit.wasm') {
@@ -62,19 +80,22 @@ export class BloodkitWasm {
     let outCap = 256 * 1024;
     let outPtr = this.e.blood_alloc(outCap, 16) >>> 0;
     try {
-      new Uint8Array(this.e.memory.buffer, inPtr, reqBytes.length).set(reqBytes);
+      this.syncMem();
+      this.u8.set(reqBytes, inPtr);
       let n = Number(this.e.bloodkit_run_json(inPtr, reqBytes.length, outPtr, outCap));
       if (n < 0) {
         this.e.blood_free(outPtr, outCap);
         outCap = -n + 1024;
         outPtr = this.e.blood_alloc(outCap, 16) >>> 0;
-        new Uint8Array(this.e.memory.buffer, inPtr, reqBytes.length).set(reqBytes);
+        this.syncMem();
+        this.u8.set(reqBytes, inPtr);
         n = Number(this.e.bloodkit_run_json(inPtr, reqBytes.length, outPtr, outCap));
       }
       if (n < 0) {
         throw new Error(`bloodkit Wasm output buffer allocation failed (code ${n})`);
       }
-      const raw = this.dec.decode(new Uint8Array(this.e.memory.buffer, outPtr, n));
+      this.syncMem();
+      const raw = this.dec.decode(this.u8.subarray(outPtr, outPtr + n));
       return JSON.parse(raw);
     } finally {
       this.e.blood_free(inPtr, inAllocLen);
