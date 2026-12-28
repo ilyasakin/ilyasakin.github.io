@@ -355,6 +355,7 @@ const PRESET_INVOICE_HTML = `<!doctype html>
       border-radius: 0 5pt 5pt 0;
       font-size: 7.9pt;
       color: #374151;
+      break-inside: avoid;
     }
     .notes-box strong {
       color: var(--ink);
@@ -369,9 +370,23 @@ const PRESET_INVOICE_HTML = `<!doctype html>
       color: var(--soft);
     }
     @media (max-width: 195mm) {
-      .totals-box { width: 170pt; }
-      .summary-row { gap: 10pt; }
-      table.items thead th, table.items tbody td { padding: 6pt 5.5pt; font-size: 7.8pt; }
+      body { font-size: 8.4pt; }
+      .accent-bar { margin-bottom: 8pt; }
+      .header { margin-bottom: 9pt; }
+      .meta-grid { margin-bottom: 8pt; padding: 7pt 9pt; }
+      .meta-col p { font-size: 7.7pt; }
+      .totals-box { width: 162pt; }
+      .summary-row { gap: 9pt; margin-top: 5pt; }
+      .payment-card { padding: 7pt 9pt; gap: 8pt; }
+      .qr-box svg { width: 56pt; height: 56pt; }
+      .bank-info p { font-size: 6.6pt; }
+      table.items { margin-bottom: 7pt; }
+      table.items thead th, table.items tbody td { padding: 4.8pt 5pt; font-size: 7.6pt; }
+      .item-desc { font-size: 7.1pt; }
+      .total-line { padding: 4.5pt 8pt; font-size: 7.9pt; }
+      .total-line.grand { padding: 6.5pt 8pt; font-size: 9.2pt; }
+      .notes-box { margin-top: 7pt; padding: 6pt 9pt; font-size: 7.3pt; }
+      .sig-strip { margin-top: 7pt; padding-top: 6pt; }
     }
     @media (max-width: 165mm) {
       body { font-size: 8.1pt; }
@@ -382,9 +397,9 @@ const PRESET_INVOICE_HTML = `<!doctype html>
       .meta-grid { grid-template-columns: 1fr; gap: 7pt; padding: 8pt 10pt; }
       table.items thead th { font-size: 6.7pt; padding: 5pt 4pt; }
       table.items tbody td { font-size: 7.3pt; padding: 5.5pt 4pt; }
-      .summary-row { flex-direction: column; gap: 10pt; }
+      .summary-row { display: block; }
       .totals-box { width: 100%; }
-      .payment-card { width: 100%; }
+      .payment-card { width: 100%; flex: none; margin-bottom: 10pt; }
       .sig-strip { flex-direction: column; gap: 3pt; }
     }
     @media (min-width: 245mm) {
@@ -397,18 +412,18 @@ const PRESET_INVOICE_HTML = `<!doctype html>
       .totals-box { width: 270pt; }
     }
     @media (max-height: 225mm) {
-      .accent-bar { margin-bottom: 8pt; }
-      .header { margin-bottom: 8pt; }
-      .meta-grid { margin-bottom: 8pt; padding: 7pt 10pt; }
-      table.items { margin-bottom: 7pt; }
-      table.items thead th { padding: 5.5pt 7pt; }
-      table.items tbody td { padding: 4.5pt 7pt; }
-      .summary-row { margin-top: 5pt; }
-      .payment-card { padding: 7pt 10pt; }
-      .total-line { padding: 4.5pt 9pt; }
-      .total-line.grand { padding: 6.5pt 9pt; }
-      .notes-box { margin-top: 7pt; padding: 6.5pt 10pt; }
-      .sig-strip { margin-top: 7pt; padding-top: 6pt; }
+      .accent-bar { margin-bottom: 6pt; }
+      .header { margin-bottom: 7pt; }
+      .meta-grid { margin-bottom: 7pt; padding: 6pt 10pt; }
+      table.items { margin-bottom: 6pt; }
+      table.items thead th { padding: 5pt 7pt; }
+      table.items tbody td { padding: 4pt 7pt; }
+      .summary-row { margin-top: 4pt; }
+      .payment-card { padding: 6pt 9pt; }
+      .total-line { padding: 4pt 9pt; }
+      .total-line.grand { padding: 6pt 9pt; }
+      .notes-box { margin-top: 6pt; padding: 5.5pt 9pt; font-size: 7.4pt; }
+      .sig-strip { margin-top: 6pt; padding-top: 5pt; }
     }
   </style>
 </head>
@@ -1291,10 +1306,17 @@ const PRESET_RESUME_HTML = `<!doctype html>
       .proj-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 165mm) {
+      body { font-size: 8pt; line-height: 1.36; }
       .cv-grid { grid-template-columns: 1fr; min-height: auto; }
-      .sidebar { min-height: auto; padding: 14pt 14pt; }
-      .main { padding: 14pt 14pt; }
-      .proj-grid { grid-template-columns: 1fr; }
+      .sidebar { min-height: auto; padding: 12pt 14pt; }
+      .main { padding: 11pt 14pt; }
+      .main-header { margin-bottom: 7pt; padding-bottom: 6pt; }
+      .main-sec { margin-bottom: 7pt; }
+      .main-sec h2 { margin-bottom: 5pt; font-size: 9.5pt; }
+      .role-card { margin-bottom: 6pt; }
+      ul.bullets li { margin-bottom: 1.5pt; font-size: 7.7pt; }
+      .proj-grid { grid-template-columns: 1fr 1fr; gap: 6pt; }
+      .proj-card { padding: 6pt 7pt; }
       .role-top { flex-direction: column; gap: 1pt; }
     }
     @media (min-width: 245mm) {
