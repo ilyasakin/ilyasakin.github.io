@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bloodywasm-optimizer — Pure-Blood Drop-a-Wasm Studio</title>
+  <meta
+    name="description"
+    content="Client-side WebAssembly binary optimizer studio powered by bloodywasm-optimizer.wasm — pure Blood (caps: []), zero unsafe, zero host imports, zero server upload."
+  />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="icon" type="image/png" href="./assets/icon.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="bloodywasm-optimizer — Pure-Blood Drop-a-Wasm Studio" />
+  <meta
+    property="og:description"
+    content="Drop any .wasm binary and optimize it in milliseconds right inside your browser — 0 Wasm host imports, 0 server uploads, real section & pass-by-pass telemetry."
+  />
+  <meta property="og:image" content="./assets/banner.png" />
+
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img
+          src="./assets/icon.png"
+          alt="bloodywasm-optimizer icon"
+          class="brand-icon"
+          width="42"
+          height="42"
+        />
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>bloodywasm<span>-optimizer</span></h1>
+            <span class="badge badge-version">v1.0.0</span>
+            <span
+              id="imports-badge"
+              class="badge badge-verified"
+              title="Verified via WebAssembly.Module.imports(mod).length === 0"
+            >
+              <span class="shield" aria-hidden="true">◆</span>
+              0 Host Imports · caps: [] · 0 Unsafe
+            </span>
+            <span class="badge badge-local">100% Client-Side · Zero Upload</span>
+          </div>
+          <p class="brand-sub">
+            Pure-Blood WebAssembly Binary Optimizer — Drop any <code>.wasm</code> for real-time optimization, section diffs, pass telemetry &amp; WAT disassembly.
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="runtime-pill" class="runtime-pill is-loading" role="status" aria-live="polite">
+          <span class="dot"></span>
+          <span id="runtime-text">Loading optimizer.wasm…</span>
+        </div>
+        <a
+          class="btn btn-ghost"
+          href="https://github.com/ilyasakin/bloodywasm-optimizer"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Drop & Control Deck -->
+    <section class="deck-grid" aria-label="Binary input and optimization controls">
+      <!-- Left: Dropzone + Self-Optimize -->
+      <div class="card drop-card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="step-index">01</span>
+            <h2>Input WebAssembly Binary</h2>
+          </div>
+          <span id="input-file-pill" class="mono muted file-pill">No binary loaded</span>
+        </div>
+
+        <div
+          id="dropzone"
+          class="dropzone"
+          tabindex="0"
+          role="button"
+          aria-label="Drop a .wasm file here or click to select from disk"
+        >
+          <input id="file-input" type="file" accept=".wasm,application/wasm" hidden />
+          <div class="dropzone-banner-wrap">
+            <img
+              src="./assets/banner.png"
+              alt="bloodywasm-optimizer banner"
+              class="dropzone-banner"
+              width="672"
+              height="378"
+            />
+            <div class="dropzone-scrim"></div>
+          </div>
+          <div class="dropzone-foreground">
+            <div class="drop-glyph" aria-hidden="true">⬡</div>
+            <div class="drop-text">
+              <strong>Drop any <code>.wasm</code> file here</strong>
+              <span>or click to browse — processed strictly inside your browser's WebAssembly sandbox</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-actions">
+          <button id="btn-self-opt" class="btn btn-crimson" type="button" disabled>
+            Optimize Self <code>bloodywasm-optimizer.wasm</code>
+          </button>
+          <button id="btn-demo-wasm" class="btn btn-surface" type="button" disabled>
+            Load Sample Binary
+          </button>
+          <button id="btn-pick-file" class="btn btn-surface" type="button">
+            Choose File…
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Optimization Flags & Presets -->
+      <div class="card controls-card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="step-index">02</span>
+            <h2>Optimization Pipeline</h2>
+          </div>
+          <span id="cli-preview" class="mono cli-preview">bloodywasm-optimizer -Oz</span>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Optimization Preset</div>
+          <div id="level-pills" class="pill-group" role="radiogroup" aria-label="Optimization level">
+            <button type="button" class="pill" data-level="O0" role="radio" aria-checked="false">-O0</button>
+            <button type="button" class="pill" data-level="O1" role="radio" aria-checked="false">-O1</button>
+            <button type="button" class="pill" data-level="O2" role="radio" aria-checked="false">-O2</button>
+            <button type="button" class="pill" data-level="O3" role="radio" aria-checked="false">-O3</button>
+            <button type="button" class="pill" data-level="Os" role="radio" aria-checked="false">-Os</button>
+            <button type="button" class="pill is-active" data-level="Oz" role="radio" aria-checked="true">-Oz</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Pipeline Flags</div>
+          <div class="toggle-grid">
+            <label class="toggle-chip">
+              <input id="flag-converge" type="checkbox" />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--converge</strong>
+                <small>Iterate until fixed-point</small>
+              </span>
+            </label>
+            <label class="toggle-chip">
+              <input id="flag-strip-debug" type="checkbox" checked />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--strip-debug</strong>
+                <small>Remove DWARF &amp; name</small>
+              </span>
+            </label>
+            <label class="toggle-chip">
+              <input id="flag-strip-producers" type="checkbox" checked />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--strip-producers</strong>
+                <small>Remove toolchain metadata</small>
+              </span>
+            </label>
+            <label class="toggle-chip">
+              <input id="flag-strip-target" type="checkbox" />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--strip-target-features</strong>
+                <small>Strip feature section</small>
+              </span>
+            </label>
+            <label class="toggle-chip">
+              <input id="flag-emit-wat" type="checkbox" checked />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--emit-wat</strong>
+                <small>Generate WAT diff preview</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="run-row">
+          <button id="btn-run" class="btn btn-crimson btn-lg" type="button" disabled>
+            Run Optimizer
+          </button>
+          <button id="btn-download" class="btn btn-emerald btn-lg" type="button" disabled>
+            Download Optimized .wasm ↓
+          </button>
+        </div>
+
+        <div id="error-box" class="error-box" role="alert" hidden></div>
+      </div>
+    </section>
+
+    <!-- KPI Telemetry Strip -->
+    <section class="kpi-strip" aria-label="Optimization telemetry">
+      <div class="kpi-card">
+        <span class="kpi-label">Original Binary</span>
+        <span id="kpi-orig-bytes" class="kpi-value mono">—</span>
+        <span id="kpi-orig-sub" class="kpi-sub mono muted">Drop a .wasm to begin</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Optimized Binary</span>
+        <span id="kpi-opt-bytes" class="kpi-value mono">—</span>
+        <span id="kpi-opt-sub" class="kpi-sub mono muted">—</span>
+      </div>
+      <div class="kpi-card kpi-accent">
+        <span class="kpi-label">Raw Byte Savings</span>
+        <span id="kpi-saved-pct" class="kpi-value mono">—</span>
+        <span id="kpi-saved-bytes" class="kpi-sub mono muted">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label" id="kpi-comp-label">Compressed (Gzip)</span>
+        <span id="kpi-comp-pct" class="kpi-value mono">—</span>
+        <span id="kpi-comp-sub" class="kpi-sub mono muted">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Execution &amp; Verify</span>
+        <span id="kpi-time" class="kpi-value mono">—</span>
+        <span id="kpi-verify" class="kpi-sub mono muted">—</span>
+      </div>
+    </section>
+
+    <!-- Main Analysis Workspace -->
+    <section class="card workspace-card" aria-label="Detailed optimization telemetry">
+      <div class="workspace-head">
+        <div class="tab-bar" role="tablist" aria-label="Analysis views">
+          <button
+            id="tab-sections"
+            class="tab-btn is-active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-panel="panel-sections"
+          >
+            Section Breakdown
+          </button>
+          <button
+            id="tab-passes"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-panel="panel-passes"
+          >
+            Pass Waterfall
+            <span id="pass-count-pill" class="tab-count mono">0</span>
+          </button>
+          <button
+            id="tab-wat"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-panel="panel-wat"
+          >
+            WAT Disassembly Diff
+          </button>
+          <button
+            id="tab-inspect"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-panel="panel-inspect"
+          >
+            Module Inspector &amp; JSON
+          </button>
+        </div>
+
+        <div class="workspace-meta mono">
+          <span id="meta-sha-out" class="muted" title="SHA-256 of optimized binary">SHA-256: —</span>
+        </div>
+      </div>
+
+      <!-- Panel 1: Section-by-Section Comparison -->
+      <div id="panel-sections" class="tab-panel">
+        <div id="sections-empty" class="empty-state">
+          <p>Click <strong>Optimize Self (<code>bloodywasm-optimizer.wasm</code>)</strong> or drop any <code>.wasm</code> binary to inspect section-by-section byte savings.</p>
+        </div>
+        <div id="sections-content" hidden>
+          <div class="legend-row mono">
+            <span><i class="swatch swatch-before"></i> Before</span>
+            <span><i class="swatch swatch-after"></i> After</span>
+            <span class="muted">Sorted by standard Wasm section layout</span>
+          </div>
+          <div id="sections-bars" class="bars-list"></div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Pass-by-Pass Waterfall -->
+      <div id="panel-passes" class="tab-panel" hidden>
+        <div id="passes-empty" class="empty-state">
+          <p>Run an optimization pass to view the pass-by-pass byte reduction waterfall from <code>last_report_json</code>.</p>
+        </div>
+        <div id="passes-content" hidden>
+          <div class="waterfall-summary mono">
+            <span id="waterfall-meta">—</span>
+          </div>
+          <div id="passes-bars" class="bars-list"></div>
+        </div>
+      </div>
+
+      <!-- Panel 3: WAT Diff / Disassembly Preview -->
+      <div id="panel-wat" class="tab-panel" hidden>
+        <div id="wat-empty" class="empty-state">
+          <p>Enable <strong><code>--emit-wat</code></strong> and run the optimizer to compare Before vs After WAT disassembly.</p>
+        </div>
+        <div id="wat-content" class="wat-grid" hidden>
+          <div class="wat-pane">
+            <div class="wat-pane-head">
+              <span class="mono"><strong>Before</strong> (Original WAT Preview)</span>
+              <button id="btn-copy-wat-before" class="btn btn-xs btn-surface" type="button">Copy</button>
+            </div>
+            <pre id="wat-before" class="wat-code mono"></pre>
+          </div>
+          <div class="wat-pane">
+            <div class="wat-pane-head">
+              <span class="mono"><strong>After</strong> (Optimized WAT Preview)</span>
+              <button id="btn-copy-wat-after" class="btn btn-xs btn-surface" type="button">Copy</button>
+            </div>
+            <pre id="wat-after" class="wat-code mono"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 4: Module Inspector & Raw JSON -->
+      <div id="panel-inspect" class="tab-panel" hidden>
+        <div id="inspect-empty" class="empty-state">
+          <p>Load any <code>.wasm</code> binary to inspect module counts, imports/exports, SHA-256 digests, and raw JSON telemetry.</p>
+        </div>
+        <div id="inspect-content" hidden>
+          <div id="inspect-grid" class="inspect-stats-grid"></div>
+          <div class="inspect-lists">
+            <div class="inspect-box">
+              <h3>Exports</h3>
+              <ul id="inspect-exports" class="sym-list mono"></ul>
+            </div>
+            <div class="inspect-box">
+              <h3>Imports</h3>
+              <ul id="inspect-imports" class="sym-list mono"></ul>
+            </div>
+          </div>
+          <div class="json-box">
+            <div class="wat-pane-head">
+              <span class="mono"><strong>Raw <code>last_report_json</code></strong></span>
+              <button id="btn-copy-json" class="btn btn-xs btn-surface" type="button">Copy JSON</button>
+            </div>
+            <pre id="raw-json" class="wat-code mono"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>
+        <strong>bloodywasm-optimizer</strong> v1.0.0 — Pure Blood (<code>caps: []</code>, 0 <code>unsafe</code>, 0 Wasm host imports)
+      </span>
+      <span class="mono muted">
+        Zero server upload · Deterministic Native === Wasm
+      </span>
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

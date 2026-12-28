@@ -25,6 +25,8 @@ const nextConfig = {
       { source: '/bloodquake/', destination: '/bloodquake/index.html' },
       { source: '/bloodpdf', destination: '/bloodpdf/index.html' },
       { source: '/bloodpdf/', destination: '/bloodpdf/index.html' },
+      { source: '/bloodywasm-optimizer', destination: '/bloodywasm-optimizer/index.html' },
+      { source: '/bloodywasm-optimizer/', destination: '/bloodywasm-optimizer/index.html' },
     ]
   },
   async headers() {
