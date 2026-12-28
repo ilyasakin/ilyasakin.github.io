@@ -44,6 +44,9 @@ const els = {
   errorBanner: document.getElementById('error-banner'),
 
   optPageSize: document.getElementById('opt-page-size'),
+  optCustomWrap: document.getElementById('opt-custom-wrap'),
+  optCustomW: document.getElementById('opt-custom-w'),
+  optCustomH: document.getElementById('opt-custom-h'),
   optOrientation: document.getElementById('opt-orientation'),
   optMargin: document.getElementById('opt-margin'),
   resetBtn: document.getElementById('reset-btn'),
@@ -152,7 +155,8 @@ function selectPreset(id, shouldRender = true) {
   els.htmlEditor.value = preset.html;
   els.cssEditor.value = '';
   els.optPageSize.value = 'preset';
-  els.optOrientation.value = preset.landscape ? 'landscape' : 'portrait';
+  if (els.optCustomWrap) els.optCustomWrap.hidden = true;
+  els.optOrientation.value = 'preset';
   els.optMargin.value = 'auto';
   updateEditorStats();
 
@@ -163,10 +167,14 @@ function selectPreset(id, shouldRender = true) {
 
 function getRenderOptions() {
   const pageSizeVal = els.optPageSize.value;
+  const orientVal = els.optOrientation.value;
   return {
     css: els.cssEditor.value,
     pageSize: pageSizeVal === 'preset' ? undefined : pageSizeVal,
-    landscape: els.optOrientation.value === 'landscape',
+    customWidthMm: pageSizeVal === 'Custom' ? Number(els.optCustomW?.value || 210) : undefined,
+    customHeightMm: pageSizeVal === 'Custom' ? Number(els.optCustomH?.value || 297) : undefined,
+    orientation: orientVal === 'preset' ? undefined : orientVal,
+    landscape: orientVal === 'landscape',
     margin: els.optMargin.value === 'auto' ? undefined : els.optMargin.value,
   };
 }
@@ -202,10 +210,16 @@ async function renderNow() {
     state.lastResult = res;
 
     // Telemetry updates
+    const info = inspectPdfBytes(res.pdf);
+    res.pageGeometry = info.pageGeometry;
     els.teleTime.textContent = fmtMs(res.renderMs);
     els.teleTime.classList.toggle('tele-fast', res.renderMs < 50);
     els.teleSize.textContent = fmtKb(res.bytes);
-    els.telePages.textContent = `${res.pageCount} ${res.pageCount === 1 ? 'page' : 'pages'}`;
+    const pgWord = res.pageCount === 1 ? 'pg' : 'pgs';
+    els.telePages.textContent = info.pageGeometry
+      ? `${res.pageCount} ${pgWord} · ${info.pageGeometry.paperName} ${info.pageGeometry.orientation}`
+      : `${res.pageCount} ${res.pageCount === 1 ? 'page' : 'pages'}`;
+    els.telePages.title = info.pageGeometry ? info.pageGeometry.summary : '';
 
     // Replace Blob URL cleanly (avoid memory leaks)
     if (state.lastPdfUrl) {
@@ -327,7 +341,20 @@ function wireUiEvents() {
   els.cssEditor.addEventListener('keydown', onEditorKeydown);
 
   // Page options instant re-render
-  els.optPageSize.addEventListener('change', () => state.ready && renderNow());
+  els.optPageSize.addEventListener('change', () => {
+    if (els.optCustomWrap) {
+      els.optCustomWrap.hidden = els.optPageSize.value !== 'Custom';
+    }
+    if (state.ready) renderNow();
+  });
+  if (els.optCustomW) {
+    els.optCustomW.addEventListener('input', () => state.ready && scheduleAutoRender());
+    els.optCustomW.addEventListener('change', () => state.ready && renderNow());
+  }
+  if (els.optCustomH) {
+    els.optCustomH.addEventListener('input', () => state.ready && scheduleAutoRender());
+    els.optCustomH.addEventListener('change', () => state.ready && renderNow());
+  }
   els.optOrientation.addEventListener('change', () => state.ready && renderNow());
   els.optMargin.addEventListener('change', () => state.ready && renderNow());
 
@@ -406,6 +433,25 @@ window.__bloodpdfStudio = {
     selectPreset(id, false);
     return renderNow();
   },
+  setPageOptions: async (opts = {}) => {
+    if (opts.pageSize !== undefined) {
+      els.optPageSize.value = opts.pageSize;
+      if (els.optCustomWrap) els.optCustomWrap.hidden = opts.pageSize !== 'Custom';
+    }
+    if (opts.customWidthMm !== undefined && els.optCustomW) {
+      els.optCustomW.value = String(opts.customWidthMm);
+    }
+    if (opts.customHeightMm !== undefined && els.optCustomH) {
+      els.optCustomH.value = String(opts.customHeightMm);
+    }
+    if (opts.orientation !== undefined) {
+      els.optOrientation.value = opts.orientation;
+    }
+    if (opts.margin !== undefined) {
+      els.optMargin.value = opts.margin;
+    }
+    return renderNow();
+  },
   renderNow: () => renderNow(),
   getState: () => ({
     ready: state.ready,
@@ -420,6 +466,7 @@ window.__bloodpdfStudio = {
           pageCount: state.lastResult.pageCount,
           renderMs: state.lastResult.renderMs,
           warnings: state.lastResult.warnings,
+          pageGeometry: state.lastResult.pageGeometry || null,
         }
       : null,
   }),

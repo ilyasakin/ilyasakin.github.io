@@ -8,10 +8,118 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 export const PAGE_SIZES = Object.freeze({
-  A4: { width: 595.28, height: 841.89 },
-  Letter: { width: 612.0, height: 792.0 },
-  Legal: { width: 612.0, height: 1008.0 },
+  A4: { width: 595.28, height: 841.89, css: 'A4', label: 'A4' },
+  A3: { width: 841.89, height: 1190.55, css: 'A3', label: 'A3' },
+  A5: { width: 419.53, height: 595.28, css: 'A5', label: 'A5' },
+  B5: { width: 498.9, height: 708.66, css: '176mm 250mm', label: 'B5' },
+  Letter: { width: 612.0, height: 792.0, css: 'Letter', label: 'Letter' },
+  Legal: { width: 612.0, height: 1008.0, css: 'Legal', label: 'Legal' },
+  Tabloid: { width: 792.0, height: 1224.0, css: '11in 17in', label: 'Tabloid' },
+  Executive: { width: 522.0, height: 756.0, css: '7.25in 10.5in', label: 'Executive' },
+  Square: { width: 595.28, height: 595.28, css: '210mm 210mm', label: 'Square' },
 });
+
+const KNOWN_PAPER_MM = [
+  ['A3', 297, 420],
+  ['A4', 210, 297],
+  ['A5', 148, 210],
+  ['B5', 176, 250],
+  ['Letter', 215.9, 279.4],
+  ['Legal', 215.9, 355.6],
+  ['Tabloid', 279.4, 431.8],
+  ['Executive', 184.15, 266.7],
+  ['Square', 210, 210],
+];
+
+function formatPageGeometry(wPt, hPt) {
+  if (!(wPt > 0 && hPt > 0)) return null;
+  const wMm = (wPt * 25.4) / 72.0;
+  const hMm = (hPt * 25.4) / 72.0;
+  const shortMm = Math.min(wMm, hMm);
+  const longMm = Math.max(wMm, hMm);
+  const isSquare = Math.abs(wMm - hMm) < 1.5;
+  const orientation = isSquare ? 'Square' : wMm > hMm ? 'Landscape' : 'Portrait';
+  let paperName = 'Custom';
+  for (const [name, sw, lh] of KNOWN_PAPER_MM) {
+    if (Math.abs(shortMm - sw) < 1.8 && Math.abs(longMm - lh) < 1.8) {
+      paperName = name;
+      break;
+    }
+  }
+  const dimsLabel = `${Math.round(wMm)}×${Math.round(hMm)}mm`;
+  const summary =
+    paperName === 'Square'
+      ? `Square (${dimsLabel})`
+      : `${paperName} ${orientation} (${dimsLabel})`;
+  return {
+    widthPt: wPt,
+    heightPt: hPt,
+    widthMm: wMm,
+    heightMm: hMm,
+    orientation,
+    paperName,
+    dimsLabel,
+    summary,
+  };
+}
+
+/**
+ * Build a trailing `@page` CSS override block when the user explicitly selects
+ * a Page Size, Orientation, or Margin in the UI so it overrides document-level
+ * `@page { size: A4 portrait; margin: ... }` declarations cleanly.
+ */
+export function buildPageOverrideCss(options = {}) {
+  const decls = [];
+  const firstDecls = [];
+
+  const pageSize = options.pageSize && options.pageSize !== 'preset' ? options.pageSize : null;
+  const orient =
+    options.orientation === 'landscape' || options.orientation === 'portrait'
+      ? options.orientation
+      : options.landscape === true
+        ? 'landscape'
+        : null;
+
+  if (pageSize === 'Custom') {
+    const rawW = Number(options.customWidthMm);
+    const rawH = Number(options.customHeightMm);
+    const wMm = Number.isFinite(rawW) ? Math.min(2000, Math.max(40, rawW)) : 210;
+    const hMm = Number.isFinite(rawH) ? Math.min(2000, Math.max(40, rawH)) : 297;
+    if (orient === 'landscape') {
+      const s = Math.min(wMm, hMm);
+      const l = Math.max(wMm, hMm);
+      decls.push(`size: ${l}mm ${s}mm portrait;`);
+      firstDecls.push(`size: ${l}mm ${s}mm portrait;`);
+    } else if (orient === 'portrait') {
+      const s = Math.min(wMm, hMm);
+      const l = Math.max(wMm, hMm);
+      decls.push(`size: ${s}mm ${l}mm portrait;`);
+      firstDecls.push(`size: ${s}mm ${l}mm portrait;`);
+    } else {
+      // Exact W x H as entered (use `portrait` so engine does not swap W/H)
+      decls.push(`size: ${wMm}mm ${hMm}mm portrait;`);
+      firstDecls.push(`size: ${wMm}mm ${hMm}mm portrait;`);
+    }
+  } else if (pageSize && PAGE_SIZES[pageSize]) {
+    const spec = PAGE_SIZES[pageSize];
+    const orientTok = orient === 'landscape' ? 'landscape' : 'portrait';
+    const sizeVal = pageSize === 'Square' ? `${spec.css} portrait` : `${spec.css} ${orientTok}`;
+    decls.push(`size: ${sizeVal};`);
+    firstDecls.push(`size: ${sizeVal};`);
+  } else if (orient) {
+    // Keep document's @page paper size, flip orientation only
+    decls.push(`size: ${orient};`);
+    firstDecls.push(`size: ${orient};`);
+  }
+
+  if (options.margin && options.margin !== 'auto') {
+    decls.push(`margin: ${options.margin};`);
+    firstDecls.push(`margin: ${options.margin};`);
+  }
+
+  if (decls.length === 0) return '';
+  return `@page { ${decls.join(' ')} }\n@page :first { ${firstDecls.join(' ')} }`;
+}
 
 export function parseLengthPt(value) {
   if (typeof value === 'number') return value;
@@ -62,6 +170,10 @@ export function inspectPdfBytes(pdf) {
   const outlines = /\/Outlines\s+\d+\s+0\s+R/.test(raw);
   const annotations = (raw.match(/\/Subtype\s*\/Link\b/g) || []).length;
   const flateStreams = (raw.match(/\/FlateDecode\b/g) || []).length;
+  const mbMatch = /\/MediaBox\s*\[\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\]/.exec(raw);
+  const pageGeometry = mbMatch
+    ? formatPageGeometry(Number(mbMatch[3]) - Number(mbMatch[1]), Number(mbMatch[4]) - Number(mbMatch[2]))
+    : null;
 
   return {
     version,
@@ -73,6 +185,7 @@ export function inspectPdfBytes(pdf) {
     hasOutlines: outlines,
     linkCount: annotations,
     flateStreams,
+    pageGeometry,
   };
 }
 
@@ -231,11 +344,23 @@ export class BrowserBloodPdfEngine {
 
   renderDetailed(html, options = {}) {
     const t0 = performance.now();
-    const size = PAGE_SIZES[options.pageSize] || { width: 0, height: 0 };
+    let size = PAGE_SIZES[options.pageSize] || { width: 0, height: 0 };
+    if (options.pageSize === 'Custom') {
+      const wMm = Number(options.customWidthMm);
+      const hMm = Number(options.customHeightMm);
+      if (Number.isFinite(wMm) && Number.isFinite(hMm) && wMm >= 40 && hMm >= 40) {
+        size = { width: (wMm * 72.0) / 25.4, height: (hMm * 72.0) / 25.4 };
+      }
+    }
     const margin = parseMargin(options.margin);
-    const landscape = options.landscape ? 1 : 0;
+    const landscape =
+      options.orientation === 'landscape' || (options.orientation == null && Boolean(options.landscape))
+        ? 1
+        : 0;
+    const overrideCss = options.skipPageOverride ? '' : buildPageOverrideCss(options);
+    const combinedCss = [options.css || '', overrideCss].filter(Boolean).join('\n\n');
     const htmlSlice = this._writeBytes(textEncoder.encode(html));
-    const cssSlice = this._writeBytes(textEncoder.encode(options.css || ''));
+    const cssSlice = this._writeBytes(textEncoder.encode(combinedCss));
 
     try {
       const rc = Number(

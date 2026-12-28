@@ -149,13 +149,47 @@
             <select id="opt-page-size" class="select-sm">
               <option value="preset">Preset (@page)</option>
               <option value="A4">A4 (210×297mm)</option>
+              <option value="A3">A3 (297×420mm)</option>
+              <option value="A5">A5 (148×210mm)</option>
+              <option value="B5">B5 (176×250mm)</option>
               <option value="Letter">Letter (8.5×11in)</option>
               <option value="Legal">Legal (8.5×14in)</option>
+              <option value="Tabloid">Tabloid (11×17in)</option>
+              <option value="Executive">Executive (7.25×10.5in)</option>
+              <option value="Square">Square (210×210mm)</option>
+              <option value="Custom">Custom (mm)</option>
             </select>
           </label>
+          <span id="opt-custom-wrap" class="custom-size-wrap" hidden>
+            <input
+              id="opt-custom-w"
+              class="input-sm mono"
+              type="number"
+              min="40"
+              max="2000"
+              step="1"
+              value="210"
+              aria-label="Custom page width in mm"
+              title="Custom page width (mm)"
+            />
+            <span class="custom-size-sep">×</span>
+            <input
+              id="opt-custom-h"
+              class="input-sm mono"
+              type="number"
+              min="40"
+              max="2000"
+              step="1"
+              value="297"
+              aria-label="Custom page height in mm"
+              title="Custom page height (mm)"
+            />
+            <span class="custom-size-unit">mm</span>
+          </span>
           <label class="opt-field">
             <span>Orient</span>
             <select id="opt-orientation" class="select-sm">
+              <option value="preset">Preset (@page)</option>
               <option value="portrait">Portrait</option>
               <option value="landscape">Landscape</option>
             </select>
@@ -164,10 +198,12 @@
             <span>Margin</span>
             <select id="opt-margin" class="select-sm">
               <option value="auto">Preset (@page)</option>
+              <option value="0mm">0mm (Full Bleed)</option>
+              <option value="6mm">6mm (Narrow)</option>
               <option value="10mm">10mm</option>
               <option value="15mm">15mm</option>
               <option value="20mm">20mm</option>
-              <option value="0mm">0mm (Full Bleed)</option>
+              <option value="25mm">25mm (Wide)</option>
             </select>
           </label>
 

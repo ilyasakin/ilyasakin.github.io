@@ -588,6 +588,39 @@ kbd {
   border-color: var(--crimson-bright);
 }
 
+.custom-size-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.custom-size-wrap[hidden] {
+  display: none;
+}
+
+.input-sm {
+  width: 58px;
+  background: #141017;
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 0.74rem;
+}
+
+.input-sm:focus {
+  outline: none;
+  border-color: var(--crimson-bright);
+}
+
+.custom-size-sep,
+.custom-size-unit {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
 .options-spacer {
   flex: 1;
 }
