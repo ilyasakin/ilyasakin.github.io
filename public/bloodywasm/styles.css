@@ -264,6 +264,18 @@ kbd {
   color: #ff7a87;
 }
 
+.badge-fuel {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.46);
+  color: #7dd3fc;
+}
+
+.badge-running {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.36);
+  color: #fde68a;
+}
+
 /* Buttons */
 .btn-ghost {
   display: inline-flex;
@@ -340,6 +352,24 @@ kbd {
   border-color: rgba(255, 255, 255, 0.30);
   background: rgba(255, 255, 255, 0.09);
   color: var(--text);
+}
+
+.btn-danger {
+  padding: 10px 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 77, 94, 0.55);
+  background: rgba(229, 25, 46, 0.16);
+  color: #ff9aa4;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.btn-danger:hover {
+  border-color: var(--crimson-bright);
+  background: rgba(229, 25, 46, 0.28);
+  color: #fff;
 }
 
 /* Main Workspace Layout */
@@ -818,6 +848,11 @@ textarea.input {
   background: rgba(38, 10, 15, 0.56);
 }
 
+.outcome-card.is-running {
+  border-color: rgba(251, 191, 36, 0.38);
+  background: rgba(36, 26, 8, 0.45);
+}
+
 .outcome-header {
   display: flex;
   align-items: center;
@@ -840,6 +875,10 @@ textarea.input {
 
 .outcome-card.is-trap .outcome-label {
   color: #ff7a87;
+}
+
+.outcome-card.is-running .outcome-label {
+  color: var(--amber);
 }
 
 .outcome-body {
@@ -901,6 +940,16 @@ textarea.input {
 
 .compare-v8 {
   border-top: 2px solid var(--cyan);
+}
+
+.compare-v8.is-timeout {
+  border-color: rgba(251, 191, 36, 0.42);
+  border-top: 2px solid var(--amber);
+  background: rgba(38, 25, 8, 0.36);
+}
+
+.compare-v8.is-timeout .compare-value {
+  color: var(--amber);
 }
 
 .compare-bloody {

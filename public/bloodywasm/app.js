@@ -271,6 +271,242 @@ export class BloodyWasmHost {
   }
 }
 
+/**
+ * Isolated Web Worker wrapper around ./bloody-worker.js.
+ *
+ * Keeps bloodywasm.wasm compilation, validation, and execution off the main UI
+ * thread with a watchdog timeout and clean cancel/restart semantics.
+ */
+export class BloodyWasmWorkerHost {
+  constructor(wasmUrl = './bloodywasm.wasm') {
+    this._wasmUrl = wasmUrl;
+    this._workerUrl = new URL('./bloody-worker.js', import.meta.url).href;
+    this._worker = null;
+    this._initPromise = null;
+    this._nextId = 1;
+    this._pending = new Map();
+    this.byteLength = 0;
+    this.loadMs = 0;
+    this.abiVersion = 1;
+    this.importCount = 0;
+    this.isWorker = true;
+  }
+
+  static async load(source = './bloodywasm.wasm') {
+    if (typeof source !== 'string') {
+      return BloodyWasmHost.load(source);
+    }
+    const host = new BloodyWasmWorkerHost(source);
+    await host.ensureInit();
+    return host;
+  }
+
+  _spawnWorker() {
+    const worker = new Worker(this._workerUrl);
+    worker.onmessage = (ev) => {
+      if (worker !== this._worker) return;
+      const msg = ev.data || {};
+      const entry = this._pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      this._pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
+      } else {
+        entry.reject(new Error(msg.error || 'bloody-worker error'));
+      }
+    };
+    worker.onerror = (ev) => {
+      if (worker !== this._worker) return;
+      const message = ev?.message || 'bloody-worker crashed unexpectedly';
+      this._resetWorker(new Error(message), false);
+    };
+    this._worker = worker;
+    return worker;
+  }
+
+  _resetWorker(reason, resolveAsCancelled) {
+    const prev = this._worker;
+    this._worker = null;
+    this._initPromise = null;
+    if (prev) {
+      try {
+        prev.terminate();
+      } catch {
+        // Ignore termination errors
+      }
+    }
+    for (const entry of this._pending.values()) {
+      clearTimeout(entry.timer);
+      if (resolveAsCancelled && entry.onCancel) {
+        entry.resolve(entry.onCancel());
+      } else {
+        entry.reject(reason instanceof Error ? reason : new Error(String(reason)));
+      }
+    }
+    this._pending.clear();
+  }
+
+  _post(payload, timeoutMs, { onTimeout, onCancel } = {}) {
+    const worker = this._worker || this._spawnWorker();
+    const id = this._nextId++;
+    const t0 = performance.now();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (!this._pending.has(id)) return;
+        this._pending.delete(id);
+        const elapsedMs = performance.now() - t0;
+        const result = onTimeout
+          ? onTimeout(elapsedMs)
+          : null;
+        this._resetWorker(new Error(`bloody-worker timed out after ${timeoutMs}ms`), true);
+        this.warmUp();
+        if (result !== null) {
+          resolve(result);
+        } else {
+          reject(new Error(`bloody-worker timed out after ${timeoutMs}ms`));
+        }
+      }, timeoutMs);
+
+      this._pending.set(id, {
+        resolve,
+        reject,
+        timer,
+        type: payload.type,
+        onCancel,
+      });
+      worker.postMessage({ ...payload, id });
+    });
+  }
+
+  async ensureInit(timeoutMs = 20_000) {
+    if (this._worker && this._initPromise) {
+      return this._initPromise;
+    }
+    this._spawnWorker();
+    const initPromise = this._post(
+      { type: 'init', wasmUrl: this._wasmUrl },
+      timeoutMs
+    ).then((meta) => {
+      this.byteLength = meta.byteLength;
+      this.loadMs = meta.loadMs;
+      this.abiVersion = meta.abiVersion;
+      this.importCount = meta.importCount;
+      return meta;
+    });
+    this._initPromise = initPromise;
+    try {
+      return await initPromise;
+    } catch (err) {
+      if (this._initPromise === initPromise) {
+        this._initPromise = null;
+      }
+      throw err;
+    }
+  }
+
+  warmUp() {
+    this.ensureInit().catch(() => {});
+  }
+
+  hasActiveRun() {
+    for (const entry of this._pending.values()) {
+      if (entry.type === 'run') return true;
+    }
+    return false;
+  }
+
+  abortActive() {
+    if (this._pending.size === 0) return;
+    this._resetWorker('Execution cancelled by user', true);
+    this.warmUp();
+  }
+
+  async validate(wasmBytes, strictWasm1 = true, timeoutMs = 10_000) {
+    await this.ensureInit();
+    return this._post(
+      {
+        type: 'validate',
+        wasmUrl: this._wasmUrl,
+        wasmBytes,
+        strictWasm1: Boolean(strictWasm1),
+      },
+      timeoutMs,
+      {
+        onCancel: () => ({ cancelled: true }),
+        onTimeout: () => ({
+          ok: false,
+          trapKind: 'timeout',
+          timedOut: true,
+          error: `Validation timed out after ${(timeoutMs / 1000).toFixed(1)}s (worker restarted cleanly)`,
+        }),
+      }
+    );
+  }
+
+  async run(wasmBytes, exportName, args = [], options = {}) {
+    const timeoutMs = Number(options.timeoutMs ?? 10_000);
+    await this.ensureInit();
+    const raw = await this._post(
+      {
+        type: 'run',
+        wasmUrl: this._wasmUrl,
+        wasmBytes,
+        exportName,
+        args,
+        options: {
+          strictWasm1: Boolean(options.strictWasm1),
+          maxSteps: Number(options.maxSteps ?? 2_000_000),
+          wasi: options.wasi?.enabled
+            ? {
+                enabled: true,
+                args: options.wasi.args ?? [],
+                env: options.wasi.env ?? [],
+                stdin: options.wasi.stdin ?? '',
+              }
+            : { enabled: false },
+        },
+      },
+      timeoutMs,
+      {
+        onCancel: () => ({ cancelled: true }),
+        onTimeout: (elapsedMs) => ({
+          ok: false,
+          results: [],
+          trapKind: 'timeout',
+          timedOut: true,
+          timeoutMs,
+          error: `Timed out after ${(timeoutMs / 1000).toFixed(1)}s — bloodywasm worker terminated safely (try lowering max_steps)`,
+          steps: 0,
+          wasiExited: false,
+          exitCode: 0,
+          stdoutText: '',
+          stderrText: '',
+          elapsedMs,
+        }),
+      }
+    );
+
+    if (raw?.cancelled || raw?.timedOut) {
+      return raw;
+    }
+
+    const results = (Array.isArray(raw.rawResults) ? raw.rawResults : []).map(decodeVal);
+    return {
+      ok: Boolean(raw.ok),
+      results,
+      trapKind: raw.trapKind ?? '',
+      error: raw.error ?? '',
+      steps: Number(raw.steps ?? 0),
+      wasiExited: Boolean(raw.wasiExited),
+      exitCode: Number(raw.exitCode ?? 0),
+      stdoutText: raw.stdoutText ?? '',
+      stderrText: raw.stderrText ?? '',
+      elapsedMs: Number(raw.elapsedMs ?? 0),
+    };
+  }
+}
+
 // ============================================================================
 // Compact Wasm Binary Assembler (for the 5 Built-in Presets)
 // ============================================================================
@@ -1069,11 +1305,174 @@ function createV8WasiImports(wasiOpts, getMemory) {
   };
 }
 
-export async function runInBrowserV8(wasmBytes, exportName, encodedArgs, sig, options = {}) {
-  if (options.skipReason) {
-    return { skipped: true, reason: options.skipReason };
+function formatTimeoutSec(ms) {
+  const raw = (ms / 1000).toFixed(2);
+  return raw.endsWith('0') ? raw.slice(0, -1) : raw;
+}
+
+/**
+ * Isolated classic Web Worker runner for native browser WebAssembly comparison.
+ * Enforces a hard watchdog timeout (and supports dynamic deadline tightening)
+ * so runaway native Wasm (which has no fuel metering) is terminated cleanly
+ * without ever freezing the browser tab.
+ */
+export class NativeWasmWorkerRunner {
+  constructor() {
+    this._workerUrl = new URL('./native-worker.js', import.meta.url).href;
+    this._worker = null;
+    this._nextId = 1;
+    this._active = null;
   }
 
+  isActive() {
+    return this._active !== null;
+  }
+
+  _spawnWorker() {
+    const worker = new Worker(this._workerUrl);
+    worker.onmessage = (ev) => {
+      if (worker !== this._worker) return;
+      const msg = ev.data || {};
+      const active = this._active;
+      if (!active || active.id !== msg.id) return;
+      clearTimeout(active.timer);
+      this._active = null;
+      if (!msg.ok) {
+        active.resolve({
+          ok: false,
+          trap: true,
+          error: msg.error || 'Native browser Wasm worker error',
+          elapsedMs: performance.now() - active.t0,
+        });
+        return;
+      }
+      const res = msg.result || {};
+      if (Array.isArray(res.rawResults)) {
+        res.results = res.rawResults.map(decodeVal);
+        delete res.rawResults;
+      }
+      active.resolve(res);
+    };
+    worker.onerror = (ev) => {
+      if (worker !== this._worker) return;
+      const active = this._active;
+      this._terminateWorker();
+      if (active) {
+        clearTimeout(active.timer);
+        this._active = null;
+        active.resolve({
+          ok: false,
+          trap: true,
+          error: ev?.message || 'Native browser Wasm worker failed',
+          elapsedMs: performance.now() - active.t0,
+        });
+      }
+    };
+    this._worker = worker;
+    return worker;
+  }
+
+  _terminateWorker() {
+    const prev = this._worker;
+    this._worker = null;
+    if (prev) {
+      try {
+        prev.terminate();
+      } catch {
+        // Ignore termination errors
+      }
+    }
+  }
+
+  /**
+   * Dynamically tightens the active native worker's watchdog deadline (measured
+   * from the run's start timestamp `t0`). Never extends an existing deadline.
+   * If `elapsed >= targetMs`, terminates the worker immediately.
+   */
+  tightenDeadline(newDeadlineMsFromStart) {
+    const active = this._active;
+    if (!active) return null;
+    const targetMs = Math.max(50, Math.round(Number(newDeadlineMsFromStart)));
+    if (targetMs >= active.timeoutMs) {
+      return active.timeoutMs;
+    }
+    active.timeoutMs = targetMs;
+    clearTimeout(active.timer);
+    const elapsed = performance.now() - active.t0;
+    const remaining = targetMs - elapsed;
+    if (remaining <= 0) {
+      active.fireTimeout(Math.max(targetMs, Math.round(elapsed)));
+    } else {
+      active.timer = setTimeout(() => active.fireTimeout(targetMs), remaining);
+    }
+    return targetMs;
+  }
+
+  abort(reason = 'Cancelled by user') {
+    const active = this._active;
+    if (!active) return;
+    clearTimeout(active.timer);
+    this._active = null;
+    this._terminateWorker();
+    active.resolve({
+      cancelled: true,
+      skipped: true,
+      reason,
+    });
+  }
+
+  run(wasmBytes, exportName, encodedArgs, sig, options = {}) {
+    if (this._active) {
+      this.abort('Cancelled by newer run');
+    }
+
+    const timeoutMs = Math.max(100, Number(options.timeoutMs ?? 1500));
+    const worker = this._worker || this._spawnWorker();
+    const id = this._nextId++;
+    const t0 = performance.now();
+
+    return new Promise((resolve) => {
+      const fireTimeout = (effectiveTimeoutMs) => {
+        if (!this._active || this._active.id !== id) return;
+        this._active = null;
+        this._terminateWorker();
+        const elapsedMs = performance.now() - t0;
+        const sec = formatTimeoutSec(effectiveTimeoutMs);
+        resolve({
+          ok: false,
+          trap: false,
+          timedOut: true,
+          timeoutMs: effectiveTimeoutMs,
+          elapsedMs,
+          error: `Timed out after ${sec}s — browser Wasm has no fuel metering (worker terminated safely)`,
+        });
+      };
+
+      const timer = setTimeout(() => fireTimeout(timeoutMs), timeoutMs);
+
+      this._active = { id, timer, resolve, t0, timeoutMs, fireTimeout };
+      worker.postMessage({
+        id,
+        wasmBytes,
+        exportName,
+        encodedArgs,
+        sig: sig ? { params: sig.params ?? [], results: sig.results ?? [] } : { params: [], results: [] },
+        wasi: options.wasi?.enabled
+          ? {
+              enabled: true,
+              args: options.wasi.args ?? [],
+              env: options.wasi.env ?? [],
+              stdin: options.wasi.stdin ?? '',
+            }
+          : { enabled: false },
+      });
+    });
+  }
+}
+
+let defaultNativeRunner = null;
+
+async function runInBrowserV8Direct(wasmBytes, exportName, encodedArgs, sig, options = {}) {
   const t0 = performance.now();
   let mod;
   try {
@@ -1103,7 +1502,7 @@ export async function runInBrowserV8(wasmBytes, exportName, encodedArgs, sig, op
     if (!options.wasi?.enabled) {
       return {
         skipped: true,
-        reason: 'Enable Virtual WASI to run WASI imports in V8',
+        reason: 'Enable Virtual WASI to run WASI imports in native browser Wasm',
       };
     }
     wasiHarness = createV8WasiImports(options.wasi, () => instanceMemory);
@@ -1113,7 +1512,7 @@ export async function runInBrowserV8(wasmBytes, exportName, encodedArgs, sig, op
     if (missing.length > 0) {
       return {
         skipped: true,
-        reason: `V8 mini-shim omits WASI syscall ${missing[0].name} (bloodywasm.wasm supports full WASI Preview 1)`,
+        reason: `Native mini-shim omits WASI syscall ${missing[0].name} (bloodywasm.wasm supports full WASI Preview 1)`,
       };
     }
     importObj = wasiHarness.imports;
@@ -1196,9 +1595,32 @@ export async function runInBrowserV8(wasmBytes, exportName, encodedArgs, sig, op
   }
 }
 
+export async function runInBrowserV8(wasmBytes, exportName, encodedArgs, sig, options = {}) {
+  if (options.skipReason) {
+    return { skipped: true, reason: options.skipReason };
+  }
+  if (typeof Worker !== 'undefined' && !options.forceMainThread) {
+    const runner = options.runner || (defaultNativeRunner ??= new NativeWasmWorkerRunner());
+    return runner.run(wasmBytes, exportName, encodedArgs, sig, options);
+  }
+  return runInBrowserV8Direct(wasmBytes, exportName, encodedArgs, sig, options);
+}
+
 export function compareParity(v8Res, bloodyRes, wasiEnabled) {
+  if (bloodyRes?.timedOut) {
+    return { status: 'timeout', label: 'bloodywasm Timed Out' };
+  }
+  if (v8Res?.timedOut) {
+    if (!bloodyRes.ok && bloodyRes.trapKind === 'out_of_fuel') {
+      return { status: 'fuel-guard', label: 'Fuel Guarded · Native Wasm Killed' };
+    }
+    return { status: 'timeout', label: 'Native Wasm Timed Out' };
+  }
   if (!v8Res || v8Res.skipped) {
-    return { status: 'skipped', label: 'V8 Skipped' };
+    return { status: 'skipped', label: 'Native Wasm Skipped' };
+  }
+  if (v8Res.ok && !bloodyRes.ok && bloodyRes.trapKind === 'out_of_fuel') {
+    return { status: 'fuel-stop', label: 'Fuel Limit Hit · Native Unbounded' };
   }
   if (!v8Res.ok && !bloodyRes.ok) {
     return { status: 'match', label: '100% Trap Parity' };
@@ -1279,6 +1701,7 @@ async function bootBrowserApp() {
   // Application state
   const state = {
     host: null,
+    nativeRunner: typeof Worker !== 'undefined' ? new NativeWasmWorkerRunner() : null,
     activePresetId: null,
     fileName: '',
     description: '',
@@ -1286,6 +1709,10 @@ async function bootBrowserApp() {
     inspection: null,
     selectedExport: '',
     skipV8Exports: new Set(),
+    activeRunId: 0,
+    validationSeq: 0,
+    isRunning: false,
+    stage: 'idle',
   };
 
   // DOM references
@@ -1317,6 +1744,7 @@ async function bootBrowserApp() {
   const wasiEnvInput = $('wasi-env-input');
   const wasiStdinInput = $('wasi-stdin-input');
   const runBtn = $('run-btn');
+  const cancelBtn = $('cancel-btn');
   const resetPresetBtn = $('reset-preset-btn');
   const parityBadge = $('parity-badge');
   const outcomeCard = $('outcome-card');
@@ -1327,6 +1755,7 @@ async function bootBrowserApp() {
   const fuelRemainingEl = $('fuel-remaining');
   const fuelPctEl = $('fuel-pct');
   const fuelBar = $('fuel-bar');
+  const v8Card = $('v8-card');
   const v8TimeEl = $('v8-time');
   const v8ResultEl = $('v8-result');
   const v8NoteEl = $('v8-note');
@@ -1398,19 +1827,31 @@ async function bootBrowserApp() {
     }
   }
 
-  function runValidationCheck() {
+  async function runValidationCheck() {
     if (!state.host || !state.wasmBytes) return;
-    const v = state.host.validate(state.wasmBytes, strictCheck.checked);
-    if (v.ok) {
-      validationBadge.className = 'badge badge-ok';
-      validationBadge.textContent = strictCheck.checked ? 'Valid Wasm 1.0' : 'Valid Wasm';
-      validationErrorBox.hidden = true;
-      validationErrorBox.textContent = '';
-    } else {
+    const seq = ++state.validationSeq;
+    const bytes = state.wasmBytes;
+    const strict = strictCheck.checked;
+    try {
+      const v = await state.host.validate(bytes, strict);
+      if (seq !== state.validationSeq || v?.cancelled) return;
+      if (v.ok) {
+        validationBadge.className = 'badge badge-ok';
+        validationBadge.textContent = strict ? 'Valid Wasm 1.0' : 'Valid Wasm';
+        validationErrorBox.hidden = true;
+        validationErrorBox.textContent = '';
+      } else {
+        validationBadge.className = 'badge badge-error';
+        validationBadge.textContent = v.trapKind || 'Invalid';
+        validationErrorBox.hidden = false;
+        validationErrorBox.textContent = `${v.trapKind || 'error'}: ${v.error}`;
+      }
+    } catch (err) {
+      if (seq !== state.validationSeq) return;
       validationBadge.className = 'badge badge-error';
-      validationBadge.textContent = v.trapKind || 'Invalid';
+      validationBadge.textContent = 'Error';
       validationErrorBox.hidden = false;
-      validationErrorBox.textContent = `${v.trapKind || 'error'}: ${v.error}`;
+      validationErrorBox.textContent = err instanceof Error ? err.message : String(err);
     }
   }
 
@@ -1558,6 +1999,9 @@ async function bootBrowserApp() {
   exportSelect.addEventListener('change', onExportChanged);
 
   function loadModuleBytes({ presetId = null, fileName, description, bytes, defaultExport, defaultFuel, wasi, skipV8Exports }) {
+    if (state.isRunning) {
+      cancelActiveRun(false);
+    }
     state.activePresetId = presetId;
     state.fileName = fileName;
     state.description = description;
@@ -1681,9 +2125,196 @@ async function bootBrowserApp() {
     if (f) handleWasmFile(f);
   });
 
-  // Execution handler
+  function setRunningUI(running, stage = 'idle') {
+    state.isRunning = running;
+    state.stage = stage;
+    if (cancelBtn) {
+      cancelBtn.hidden = !running;
+    }
+  }
+
+  function cancelActiveRun(updateUI = true) {
+    if (!state.isRunning) return;
+    const prevStage = state.stage;
+    state.activeRunId++;
+    setRunningUI(false, 'idle');
+
+    if (state.nativeRunner) {
+      state.nativeRunner.abort('Cancelled by user');
+    }
+    if (
+      (prevStage === 'parallel' || prevStage === 'bloody') &&
+      state.host &&
+      typeof state.host.abortActive === 'function'
+    ) {
+      state.host.abortActive();
+    }
+
+    if (!updateUI) return;
+
+    if (prevStage === 'parallel' || prevStage === 'bloody') {
+      outcomeCard.className = 'outcome-card is-trap';
+      outcomeStatus.textContent = 'Cancelled';
+      outcomeTime.textContent = 'cancelled';
+      outcomeBody.textContent = 'Execution cancelled by user (workers terminated cleanly).';
+      bloodyTimeEl.textContent = 'cancelled';
+      bloodyResultEl.textContent = 'Cancelled';
+      bloodyNoteEl.textContent = 'bloodywasm worker terminated safely';
+      v8Card?.classList.remove('is-timeout');
+      v8TimeEl.textContent = 'cancelled';
+      v8ResultEl.textContent = 'Cancelled';
+      v8NoteEl.textContent =
+        prevStage === 'parallel'
+          ? 'Native browser Wasm worker terminated safely'
+          : 'Not started';
+      parityBadge.className = 'badge badge-warn';
+      parityBadge.textContent = 'Run Cancelled';
+    } else if (prevStage === 'native') {
+      v8Card?.classList.remove('is-timeout');
+      v8TimeEl.textContent = 'cancelled';
+      v8ResultEl.textContent = 'Cancelled by user';
+      v8NoteEl.textContent = 'Native browser Wasm worker terminated safely';
+      parityBadge.className = 'badge badge-warn';
+      parityBadge.textContent = 'Native Wasm Cancelled';
+    }
+  }
+
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', () => cancelActiveRun(true));
+  }
+
+  function renderBloodyResult(bloodyRes, maxSteps, wasiOpts) {
+    // Update Primary Outcome
+    outcomeTime.textContent = bloodyRes.timedOut
+      ? `${formatMs(bloodyRes.elapsedMs)} · watchdog`
+      : `${formatMs(bloodyRes.elapsedMs)} · ${bloodyRes.steps.toLocaleString()} steps`;
+    if (bloodyRes.ok) {
+      outcomeCard.className = 'outcome-card is-ok';
+      outcomeStatus.textContent = bloodyRes.wasiExited
+        ? `WASI Exited (code ${bloodyRes.exitCode})`
+        : 'Execution Succeeded';
+      if (bloodyRes.results.length > 0) {
+        outcomeBody.textContent = bloodyRes.results.map(formatVal).join(', ');
+      } else if (wasiOpts.enabled) {
+        outcomeBody.textContent = `() — WASI completed with exit code ${bloodyRes.exitCode}`;
+      } else {
+        outcomeBody.textContent = '() (void)';
+      }
+    } else {
+      outcomeCard.className = 'outcome-card is-trap';
+      outcomeStatus.textContent = bloodyRes.timedOut
+        ? 'Worker Watchdog Timeout'
+        : `Trapped · ${bloodyRes.trapKind || 'error'}`;
+      outcomeBody.textContent = bloodyRes.error || bloodyRes.trapKind || 'Execution trapped';
+    }
+
+    // Update Fuel Meter
+    const used = bloodyRes.steps;
+    const remaining = Math.max(0, maxSteps - used);
+    const pct = Math.min(100, (used / maxSteps) * 100);
+    stepsUsedEl.textContent = used.toLocaleString();
+    fuelRemainingEl.textContent = remaining.toLocaleString();
+    fuelPctEl.textContent = pct < 0.1 && used > 0 ? '<0.1%' : `${pct.toFixed(1)}%`;
+    fuelBar.style.width = `${Math.max(used > 0 ? 1.5 : 0, pct)}%`;
+    fuelBar.classList.toggle('is-exhausted', bloodyRes.trapKind === 'out_of_fuel' || Boolean(bloodyRes.timedOut));
+    fuelBar.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
+
+    // Update bloodywasm.wasm side
+    bloodyTimeEl.textContent = formatMs(bloodyRes.elapsedMs);
+    if (bloodyRes.ok) {
+      bloodyResultEl.textContent =
+        bloodyRes.results.length > 0
+          ? bloodyRes.results.map(formatVal).join(', ')
+          : wasiOpts.enabled
+            ? `exit(${bloodyRes.exitCode})`
+            : '() (void)';
+      bloodyNoteEl.textContent = `${bloodyRes.steps.toLocaleString()} VM steps · 0 host syscalls`;
+    } else if (bloodyRes.timedOut) {
+      bloodyResultEl.textContent = 'TIMED OUT (worker killed)';
+      bloodyNoteEl.textContent = bloodyRes.error;
+    } else {
+      bloodyResultEl.textContent = `TRAP: ${bloodyRes.trapKind}`;
+      bloodyNoteEl.textContent =
+        bloodyRes.trapKind === 'out_of_fuel'
+          ? `${bloodyRes.steps.toLocaleString()} VM steps · deterministic fuel guard`
+          : bloodyRes.error || 'Deterministic pure-Blood trap';
+    }
+
+    // WASI output viewer
+    const showWasi =
+      wasiOpts.enabled ||
+      bloodyRes.wasiExited ||
+      bloodyRes.stdoutText.length > 0 ||
+      bloodyRes.stderrText.length > 0;
+    wasiOutputBox.hidden = !showWasi;
+    if (showWasi) {
+      wasiExitBadge.textContent = `exit ${bloodyRes.exitCode}`;
+      wasiExitBadge.className =
+        bloodyRes.exitCode === 0 ? 'badge badge-ok' : 'badge badge-warn';
+      wasiStdoutEl.textContent = bloodyRes.stdoutText || '(empty)';
+      wasiStderrEl.textContent = bloodyRes.stderrText || '(empty)';
+    }
+  }
+
+  function renderNativeCard(v8Res, wasiOpts) {
+    v8Card?.classList.toggle('is-timeout', Boolean(v8Res?.timedOut));
+
+    if (v8Res.timedOut) {
+      const sec = formatTimeoutSec(v8Res.timeoutMs || 1500);
+      v8TimeEl.textContent = `>${sec}s (killed)`;
+      v8ResultEl.textContent = `TIMED OUT (${sec}s watchdog)`;
+      v8NoteEl.textContent = v8Res.error;
+    } else if (v8Res.skipped) {
+      v8TimeEl.textContent = 'skipped';
+      v8ResultEl.textContent = 'Not executed in native Wasm';
+      v8NoteEl.textContent = v8Res.reason;
+    } else if (v8Res.ok) {
+      v8TimeEl.textContent = formatMs(v8Res.elapsedMs);
+      v8ResultEl.textContent =
+        v8Res.results.length > 0
+          ? v8Res.results.map(formatVal).join(', ')
+          : wasiOpts.enabled
+            ? `exit(${v8Res.exitCode})`
+            : '() (void)';
+      v8NoteEl.textContent = wasiOpts.enabled
+        ? 'Native browser Wasm + JS WASI shim (worker)'
+        : 'Native browser JIT oracle (isolated worker)';
+    } else {
+      v8TimeEl.textContent = formatMs(v8Res.elapsedMs);
+      v8ResultEl.textContent = 'TRAP (WebAssembly.RuntimeError)';
+      v8NoteEl.textContent = v8Res.error || 'Trapped in native browser Wasm';
+    }
+  }
+
+  function renderNativeAndParity(v8Res, bloodyRes, wasiOpts) {
+    renderNativeCard(v8Res, wasiOpts);
+
+    // Parity badge
+    const parity = compareParity(v8Res, bloodyRes, wasiOpts.enabled);
+    if (parity.status === 'match') {
+      parityBadge.className = 'badge badge-ok';
+      parityBadge.textContent = `✓ ${parity.label}`;
+    } else if (parity.status === 'fuel-guard') {
+      parityBadge.className = 'badge badge-fuel';
+      parityBadge.textContent = `⚡ ${parity.label}`;
+    } else if (parity.status === 'fuel-stop' || parity.status === 'skipped' || parity.status === 'timeout') {
+      parityBadge.className = 'badge badge-warn';
+      parityBadge.textContent = parity.label;
+    } else {
+      parityBadge.className = 'badge badge-error';
+      parityBadge.textContent = `✕ ${parity.label}`;
+    }
+  }
+
+  // Execution handler (runs bloodywasm.wasm + native browser Wasm workers in parallel)
   async function executeCurrent() {
     if (!state.host || !state.wasmBytes) return;
+
+    // Abort any previous in-flight run cleanly before starting the new one
+    if (state.isRunning) {
+      cancelActiveRun(false);
+    }
+
     const expName = state.selectedExport;
     if (!expName) {
       outcomeCard.className = 'outcome-card is-trap';
@@ -1703,6 +2334,8 @@ async function bootBrowserApp() {
       return;
     }
 
+    const runId = ++state.activeRunId;
+    const wasmBytes = state.wasmBytes;
     const maxSteps = Math.max(1, Math.floor(Number(fuelInput.value) || 2_000_000));
     const wasiOpts = wasiCheck.checked
       ? {
@@ -1720,121 +2353,140 @@ async function bootBrowserApp() {
       : { enabled: false };
 
     const sig = state.inspection?.exportSignatures.get(expName) ?? { params: [], results: [] };
+    const skipReason = state.skipV8Exports.has(expName)
+      ? 'Skipped in native browser Wasm (infinite loop has no fuel metering)'
+      : null;
+    const nativeCeilingMs = 1500;
 
-    // 1. Run inside bloodywasm.wasm (Wasm-in-Wasm!)
-    const bloodyRes = state.host.run(state.wasmBytes, expName, encodedArgs, {
-      strictWasm1: strictCheck.checked,
-      maxSteps,
-      wasi: wasiOpts,
-    });
+    setRunningUI(true, skipReason ? 'bloody' : 'parallel');
+    v8Card?.classList.remove('is-timeout');
+    outcomeCard.className = 'outcome-card is-running';
+    outcomeStatus.textContent = skipReason
+      ? 'Running in bloodywasm.wasm worker…'
+      : 'Running bloodywasm.wasm & native Wasm in parallel…';
+    outcomeTime.textContent = 'running…';
+    parityBadge.className = 'badge badge-running';
+    parityBadge.textContent = 'Running…';
+    bloodyTimeEl.textContent = 'running…';
+    bloodyResultEl.textContent = 'Executing…';
+    bloodyNoteEl.textContent = 'Isolated worker · 10.0s watchdog';
 
-    // 2. Run inside browser V8 WebAssembly for live parity comparison
-    let skipReason = null;
-    if (state.skipV8Exports.has(expName)) {
-      skipReason = 'Skipped in V8 (infinite loop without fuel metering would freeze tab)';
-    } else if (bloodyRes.trapKind === 'out_of_fuel' && maxSteps < 200_000) {
-      // Safe to check V8 unless it's truly infinite; keep normal V8 run for finite functions like fib
+    if (skipReason) {
+      v8TimeEl.textContent = 'skipped';
+      v8ResultEl.textContent = 'Not executed in native Wasm';
+      v8NoteEl.textContent = skipReason;
+    } else {
+      v8TimeEl.textContent = 'running…';
+      v8ResultEl.textContent = 'Running in isolated worker…';
+      v8NoteEl.textContent = `Parallel worker · ${formatTimeoutSec(nativeCeilingMs)}s watchdog ceiling`;
     }
-    const v8Res = await runInBrowserV8(state.wasmBytes, expName, encodedArgs, sig, {
+
+    // Launch BOTH bloodywasm.wasm worker and native-worker.js in parallel at t=0
+    let bloodyDone = false;
+    let v8Settled = false;
+    let v8ResImmediate = null;
+
+    const bloodyPromise = state.host.isWorker
+      ? state.host.run(wasmBytes, expName, encodedArgs, {
+          strictWasm1: strictCheck.checked,
+          maxSteps,
+          wasi: wasiOpts,
+          timeoutMs: 10_000,
+        })
+      : Promise.resolve().then(() =>
+          state.host.run(wasmBytes, expName, encodedArgs, {
+            strictWasm1: strictCheck.checked,
+            maxSteps,
+            wasi: wasiOpts,
+            timeoutMs: 10_000,
+          })
+        );
+
+    const v8Promise = runInBrowserV8(wasmBytes, expName, encodedArgs, sig, {
       wasi: wasiOpts,
       skipReason,
+      timeoutMs: nativeCeilingMs,
+      runner: state.nativeRunner,
+    }).then((res) => {
+      v8Settled = true;
+      v8ResImmediate = res;
+      if (runId === state.activeRunId && !res?.cancelled && !bloodyDone) {
+        renderNativeCard(res, wasiOpts);
+      }
+      return res;
     });
 
-    // Update Primary Outcome
-    outcomeTime.textContent = `${formatMs(bloodyRes.elapsedMs)} · ${bloodyRes.steps.toLocaleString()} steps`;
-    if (bloodyRes.ok) {
-      outcomeCard.className = 'outcome-card is-ok';
-      outcomeStatus.textContent = bloodyRes.wasiExited
-        ? `WASI Exited (code ${bloodyRes.exitCode})`
-        : 'Execution Succeeded';
-      if (bloodyRes.results.length > 0) {
-        outcomeBody.textContent = bloodyRes.results.map(formatVal).join(', ');
-      } else if (wasiOpts.enabled) {
-        outcomeBody.textContent = `() — WASI completed with exit code ${bloodyRes.exitCode}`;
-      } else {
-        outcomeBody.textContent = '() (void)';
+    // 1. Await bloodywasm.wasm and render immediately when ready
+    let bloodyRes;
+    try {
+      bloodyRes = await bloodyPromise;
+    } catch (err) {
+      bloodyDone = true;
+      if (runId !== state.activeRunId) return;
+      if (state.nativeRunner) {
+        state.nativeRunner.abort('bloodywasm worker error');
+      }
+      setRunningUI(false, 'idle');
+      outcomeCard.className = 'outcome-card is-trap';
+      outcomeStatus.textContent = 'Worker Error';
+      outcomeTime.textContent = 'error';
+      outcomeBody.textContent = err instanceof Error ? err.message : String(err);
+      parityBadge.className = 'badge badge-error';
+      parityBadge.textContent = 'Execution Error';
+      return;
+    }
+
+    bloodyDone = true;
+    if (runId !== state.activeRunId || bloodyRes?.cancelled) return;
+
+    renderBloodyResult(bloodyRes, maxSteps, wasiOpts);
+
+    // 2. If native browser Wasm already finished in parallel, render parity immediately!
+    if (v8Settled) {
+      if (v8ResImmediate?.cancelled) return;
+      renderNativeAndParity(v8ResImmediate, bloodyRes, wasiOpts);
+      setRunningUI(false, 'idle');
+      return;
+    }
+
+    // 3. Native worker is still running: handle bloodywasm timeout or tighten watchdog on out_of_fuel
+    if (bloodyRes.timedOut) {
+      if (state.nativeRunner) {
+        state.nativeRunner.abort('bloodywasm worker timed out');
+      }
+      renderNativeAndParity(
+        {
+          skipped: true,
+          reason: 'Skipped in native browser Wasm (bloodywasm worker timed out)',
+        },
+        bloodyRes,
+        wasiOpts
+      );
+      setRunningUI(false, 'idle');
+      return;
+    }
+
+    setRunningUI(true, 'native');
+    if (bloodyRes.trapKind === 'out_of_fuel' && state.nativeRunner) {
+      const bloodyElapsedMs = Math.max(0, Number(bloodyRes.elapsedMs || 0));
+      const tightDeadlineMs = Math.min(500, Math.max(250, Math.ceil(bloodyElapsedMs * 2)));
+      state.nativeRunner.tightenDeadline(tightDeadlineMs);
+      if (state.nativeRunner.isActive()) {
+        const sec = formatTimeoutSec(tightDeadlineMs);
+        v8NoteEl.textContent = `Adaptive watchdog tightened (${sec}s limit — tab stays responsive)`;
+        parityBadge.className = 'badge badge-running';
+        parityBadge.textContent = 'Checking native Wasm…';
       }
     } else {
-      outcomeCard.className = 'outcome-card is-trap';
-      outcomeStatus.textContent = `Trapped · ${bloodyRes.trapKind || 'error'}`;
-      outcomeBody.textContent = bloodyRes.error || bloodyRes.trapKind || 'Execution trapped';
+      parityBadge.className = 'badge badge-running';
+      parityBadge.textContent = 'Checking native Wasm…';
     }
 
-    // Update Fuel Meter
-    const used = bloodyRes.steps;
-    const remaining = Math.max(0, maxSteps - used);
-    const pct = Math.min(100, (used / maxSteps) * 100);
-    stepsUsedEl.textContent = used.toLocaleString();
-    fuelRemainingEl.textContent = remaining.toLocaleString();
-    fuelPctEl.textContent = pct < 0.1 && used > 0 ? '<0.1%' : `${pct.toFixed(1)}%`;
-    fuelBar.style.width = `${Math.max(used > 0 ? 1.5 : 0, pct)}%`;
-    fuelBar.classList.toggle('is-exhausted', bloodyRes.trapKind === 'out_of_fuel');
-    fuelBar.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
+    const v8Res = await v8Promise;
+    if (runId !== state.activeRunId || v8Res?.cancelled) return;
 
-    // Update bloodywasm.wasm side
-    bloodyTimeEl.textContent = formatMs(bloodyRes.elapsedMs);
-    if (bloodyRes.ok) {
-      bloodyResultEl.textContent =
-        bloodyRes.results.length > 0
-          ? bloodyRes.results.map(formatVal).join(', ')
-          : wasiOpts.enabled
-            ? `exit(${bloodyRes.exitCode})`
-            : '() (void)';
-      bloodyNoteEl.textContent = `${bloodyRes.steps.toLocaleString()} VM steps · 0 host syscalls`;
-    } else {
-      bloodyResultEl.textContent = `TRAP: ${bloodyRes.trapKind}`;
-      bloodyNoteEl.textContent = bloodyRes.error || 'Deterministic pure-Blood trap';
-    }
-
-    // Update V8 side
-    if (v8Res.skipped) {
-      v8TimeEl.textContent = 'skipped';
-      v8ResultEl.textContent = 'Not executed in V8';
-      v8NoteEl.textContent = v8Res.reason;
-    } else if (v8Res.ok) {
-      v8TimeEl.textContent = formatMs(v8Res.elapsedMs);
-      v8ResultEl.textContent =
-        v8Res.results.length > 0
-          ? v8Res.results.map(formatVal).join(', ')
-          : wasiOpts.enabled
-            ? `exit(${v8Res.exitCode})`
-            : '() (void)';
-      v8NoteEl.textContent = wasiOpts.enabled
-        ? 'Native V8 + JS WASI shim'
-        : 'Native browser JIT oracle';
-    } else {
-      v8TimeEl.textContent = formatMs(v8Res.elapsedMs);
-      v8ResultEl.textContent = 'TRAP (WebAssembly.RuntimeError)';
-      v8NoteEl.textContent = v8Res.error || 'Trapped in V8';
-    }
-
-    // Parity badge
-    const parity = compareParity(v8Res, bloodyRes, wasiOpts.enabled);
-    if (parity.status === 'match') {
-      parityBadge.className = 'badge badge-ok';
-      parityBadge.textContent = `✓ ${parity.label}`;
-    } else if (parity.status === 'skipped') {
-      parityBadge.className = 'badge badge-warn';
-      parityBadge.textContent = parity.label;
-    } else {
-      parityBadge.className = 'badge badge-error';
-      parityBadge.textContent = `✕ ${parity.label}`;
-    }
-
-    // WASI output viewer
-    const showWasi =
-      wasiOpts.enabled ||
-      bloodyRes.wasiExited ||
-      bloodyRes.stdoutText.length > 0 ||
-      bloodyRes.stderrText.length > 0;
-    wasiOutputBox.hidden = !showWasi;
-    if (showWasi) {
-      wasiExitBadge.textContent = `exit ${bloodyRes.exitCode}`;
-      wasiExitBadge.className =
-        bloodyRes.exitCode === 0 ? 'badge badge-ok' : 'badge badge-warn';
-      wasiStdoutEl.textContent = bloodyRes.stdoutText || '(empty)';
-      wasiStderrEl.textContent = bloodyRes.stderrText || '(empty)';
-    }
+    renderNativeAndParity(v8Res, bloodyRes, wasiOpts);
+    setRunningUI(false, 'idle');
   }
 
   runBtn.addEventListener('click', executeCurrent);
@@ -1848,14 +2500,24 @@ async function bootBrowserApp() {
   // Load first preset immediately so UI is populated while bloodywasm.wasm compiles
   loadPreset('fibonacci', false);
 
-  // Boot ./bloodywasm.wasm
+  // Boot ./bloodywasm.wasm in an isolated Web Worker (fallback to main thread only if Worker is unavailable)
   try {
-    state.host = await BloodyWasmHost.load('./bloodywasm.wasm');
+    if (typeof Worker !== 'undefined') {
+      try {
+        state.host = await BloodyWasmWorkerHost.load('./bloodywasm.wasm');
+      } catch (workerErr) {
+        console.warn('[bloodywasm] Worker boot failed, falling back to main thread:', workerErr);
+        state.host = await BloodyWasmHost.load('./bloodywasm.wasm');
+      }
+    } else {
+      state.host = await BloodyWasmHost.load('./bloodywasm.wasm');
+    }
+    const modeLabel = state.host.isWorker ? 'worker' : 'main thread';
     runtimePill.className = 'runtime-pill is-ready';
     runtimeStatusText.textContent = `bloodywasm.wasm ready · ${formatBytes(state.host.byteLength)} · 0 imports`;
-    hostStats.textContent = `Host: bloodywasm.wasm (${formatBytes(state.host.byteLength)}, ABI v${state.host.abiVersion}, ${state.host.importCount} imports, booted in ${formatMs(state.host.loadMs)})`;
+    hostStats.textContent = `Host: bloodywasm.wasm (${formatBytes(state.host.byteLength)}, ABI v${state.host.abiVersion}, ${state.host.importCount} imports, ${modeLabel}, booted in ${formatMs(state.host.loadMs)})`;
     runBtn.disabled = false;
-    runValidationCheck();
+    await runValidationCheck();
     await executeCurrent();
   } catch (err) {
     runtimePill.className = 'runtime-pill is-error';

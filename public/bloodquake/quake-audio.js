@@ -99,9 +99,17 @@ export const SFX_ID = Object.freeze({
   BOSS_THROW: 78,
   BOSS_PAIN: 79,
   BOSS_DEATH: 80,
+  // Boss emerge / e1m7 lightning / powerup / trains / ambience SFX (81..87)
+  BOSS_OUT: 81,
+  EVENT_LIGHTNING: 82,
+  PROTECT_HIT: 83,
+  TRAIN_MOVE: 84,
+  TRAIN_STOP: 85,
+  WINDFLY: 86,
+  TALK: 87,
 });
 
-/** Canonical pak0.pak WAV lookup paths (with fallbacks) matching core/src/game.blood SFX IDs 1..80. */
+/** Canonical pak0.pak WAV lookup paths (with fallbacks) matching core/src/game.blood SFX IDs 1..87. */
 export const SFX_PATHS = Object.freeze({
   1: ['weapons/ax1.wav', 'player/axhit2.wav'],
   2: ['weapons/guncock.wav'],
@@ -183,7 +191,34 @@ export const SFX_PATHS = Object.freeze({
   78: ['boss1/throw.wav'],
   79: ['boss1/pain.wav'],
   80: ['boss1/death.wav'],
+  81: ['boss1/out1.wav', 'boss1/sight1.wav'],
+  82: ['misc/power.wav', 'weapons/lstart.wav'],
+  83: ['items/protect3.wav', 'items/protect.wav'],
+  84: ['plats/train1.wav', 'plats/plat1.wav'],
+  85: ['plats/train2.wav', 'plats/plat2.wav'],
+  86: ['ambience/windfly.wav', 'ambience/wind2.wav'],
+  87: ['misc/talk.wav'],
 });
+
+/** Canonical pak0.pak looping ambience/*.wav tracks for BSP leaf & static ambient_* channels. */
+export const AMBIENT_PATHS = Object.freeze({
+  // BSP leaf dleaf_t.ambient_level[0..3]: water, sky, slime, lava
+  ambient0: ['ambience/water1.wav'],
+  ambient1: ['ambience/wind2.wav'],
+  ambient2: ['ambience/suck1.wav', 'ambience/water1.wav'],
+  ambient3: ['ambience/fire1.wav', 'ambience/drone6.wav'],
+  // Static map ambient_* entities (ATTN_STATIC)
+  amb_comp: ['ambience/comp1.wav'],
+  amb_drip: ['ambience/drip1.wav'],
+  amb_drone: ['ambience/drone6.wav'],
+  amb_swamp: ['ambience/swamp1.wav', 'ambience/swamp2.wav'],
+  amb_hum: ['ambience/hum1.wav', 'ambience/buzz1.wav'],
+  amb_fire: ['ambience/fire1.wav'],
+  amb_fl_hum: ['ambience/fl_hum1.wav', 'ambience/buzz1.wav'],
+});
+
+const AMBIENT_KEYS = Object.freeze(Object.keys(AMBIENT_PATHS));
+const LEAF_AMBIENT_KEYS = new Set(['ambient0', 'ambient1', 'ambient2', 'ambient3']);
 
 function toUint8Array(input) {
   if (!input) return null;
@@ -374,6 +409,18 @@ function createResampledBuffer(ctx, pcm) {
 
 const PENDING_SFX_MAX = 8;
 const PENDING_SFX_TTL_MS = 600;
+const MAX_TOTAL_VOICES = 32;
+const DEFAULT_MAX_VOICES_PER_ID = 4;
+const SAME_TICK_DEDUPE_MS = 2;
+const SINGLE_CHANNEL_SFX_IDS = new Set([
+  SFX_ID.DOOR_MOVE,
+  SFX_ID.DOOR_CLOSE,
+  SFX_ID.PLAT_MOVE,
+  SFX_ID.TRAIN_MOVE,
+  SFX_ID.TRAIN_STOP,
+  SFX_ID.LIGHTNING_START,
+  SFX_ID.EVENT_LIGHTNING,
+]);
 
 export class QuakeAudio {
   constructor(options = {}) {
@@ -392,12 +439,20 @@ export class QuakeAudio {
     this.ambientMuted = false;
     this.rawWavs = new Map();
     this.decodedBuffers = new Map();
-    this.lastPlayedMs = new Map();
+    this.decodedAmbientBuffers = new Map();
 
     this._pendingSfx = [];
+    this._activeVoices = [];
+    this._lastTrigger = new Map();
     this._kicked = false;
-    this._ambientStarted = false;
-    this._ambientNodes = [];
+    this._synthAmbientStarted = false;
+    this._synthAmbientNodes = [];
+    this._pakAmbientStarted = false;
+    this._pakAmbientChannels = new Map();
+    this._ambientLevels = {};
+    for (const key of AMBIENT_KEYS) {
+      this._ambientLevels[key] = 0;
+    }
   }
 
   _ensureContext() {
@@ -433,7 +488,7 @@ export class QuakeAudio {
     this.sfxGain.connect(this.masterGain);
 
     this.ambientGain = this.ctx.createGain();
-    this.ambientGain.gain.value = this.ambientMuted ? 0 : 0.22;
+    this.ambientGain.gain.value = this.ambientMuted ? 0 : this._targetAmbientMasterGain();
     this.ambientGain.connect(this.masterGain);
 
     // Pre-build 2s deterministic white noise buffer for procedural explosions/shotguns/water
@@ -470,12 +525,21 @@ export class QuakeAudio {
     }
   }
 
+  _targetAmbientMasterGain() {
+    return this.rawWavs.size > 0 ? 0.65 : 0.22;
+  }
+
   _prewarmPakBuffers() {
     if (!this.ctx || this.rawWavs.size === 0) return;
     for (const key of Object.keys(SFX_PATHS)) {
       const id = Number(key);
       if (!this.decodedBuffers.has(id)) {
         this._getPakBuffer(id);
+      }
+    }
+    for (const key of AMBIENT_KEYS) {
+      if (!this.decodedAmbientBuffers.has(key)) {
+        this._getPakAmbientBuffer(key);
       }
     }
   }
@@ -495,8 +559,8 @@ export class QuakeAudio {
   }
 
   _onContextRunning() {
-    this._startAmbient();
     this._prewarmPakBuffers();
+    this._syncAmbientMode();
     this._flushPendingSfx();
   }
 
@@ -541,23 +605,44 @@ export class QuakeAudio {
    */
   loadPak(pakBytes) {
     this.decodedBuffers.clear();
+    this.decodedAmbientBuffers.clear();
+    this._stopPakAmbient();
+    for (const key of AMBIENT_KEYS) {
+      this._ambientLevels[key] = 0;
+    }
+
     const bytes = toUint8Array(pakBytes);
     if (!bytes || bytes.length === 0) {
       this.rawWavs = new Map();
-      return { wavCount: 0 };
+      this._syncAmbientMode();
+      return { wavCount: 0, ambientCount: 0 };
     }
     const { wavs } = parsePakAudioLumps(bytes);
     this.rawWavs = wavs;
+
+    let ambientCount = 0;
+    for (const key of AMBIENT_KEYS) {
+      const candidates = AMBIENT_PATHS[key];
+      if (candidates && candidates.some((path) => wavs.has(path))) {
+        ambientCount++;
+      }
+    }
+
     if (this.ctx) {
       this._prewarmPakBuffers();
+      this._syncAmbientMode();
     }
-    return { wavCount: wavs.size };
+    return { wavCount: wavs.size, ambientCount };
   }
 
   getStats() {
     return {
       wavLumps: this.rawWavs.size,
       decodedCount: this.decodedBuffers.size,
+      ambientTracks: this._pakAmbientChannels.size,
+      ambientDecodedCount: this.decodedAmbientBuffers.size,
+      ambientMode: this.rawWavs.size > 0 ? 'pak' : 'synth',
+      activeVoices: this._activeVoices.length,
       masterVolume: this.masterVolume,
       sfxMuted: this.sfxMuted,
       ambientMuted: this.ambientMuted,
@@ -601,7 +686,7 @@ export class QuakeAudio {
   setAmbientMuted(muted) {
     this.ambientMuted = Boolean(muted);
     if (this.ambientGain && this.ctx) {
-      const target = this.ambientMuted ? 0 : 0.22;
+      const target = this.ambientMuted ? 0 : this._targetAmbientMasterGain();
       if (typeof this.ambientGain.gain.setTargetAtTime === 'function') {
         this.ambientGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
       } else {
@@ -635,6 +720,25 @@ export class QuakeAudio {
     return null;
   }
 
+  _getPakAmbientBuffer(key) {
+    if (!this.ctx || this.rawWavs.size === 0) return null;
+    if (this.decodedAmbientBuffers.has(key)) return this.decodedAmbientBuffers.get(key);
+
+    const candidates = AMBIENT_PATHS[key];
+    if (!candidates) return null;
+    for (const path of candidates) {
+      const bytes = this.rawWavs.get(path);
+      if (!bytes) continue;
+      const pcm = decodeWavPcm(bytes);
+      if (!pcm) continue;
+      const ab = createResampledBuffer(this.ctx, pcm);
+      this.decodedAmbientBuffers.set(key, ab);
+      return ab;
+    }
+    this.decodedAmbientBuffers.set(key, null);
+    return null;
+  }
+
   _enqueuePending(id, vol, pan) {
     const tNow = nowMs();
     this._pendingSfx.push({ id, vol, pan, ts: tNow });
@@ -643,21 +747,70 @@ export class QuakeAudio {
     }
   }
 
+  _stealVoice(voice) {
+    const idx = this._activeVoices.indexOf(voice);
+    if (idx >= 0) {
+      this._activeVoices.splice(idx, 1);
+    }
+    try {
+      voice.stop();
+    } catch (_) {
+      // Ignore already stopped voice
+    }
+  }
+
+  _enforceVoiceLimits(id) {
+    const tNow = nowMs();
+    // Prune any expired synth voices
+    for (let i = this._activeVoices.length - 1; i >= 0; i--) {
+      if (this._activeVoices[i].expiresAt > 0 && tNow >= this._activeVoices[i].expiresAt) {
+        this._activeVoices.splice(i, 1);
+      }
+    }
+
+    const perIdLimit = SINGLE_CHANNEL_SFX_IDS.has(id) ? 2 : DEFAULT_MAX_VOICES_PER_ID;
+    let sameCount = 0;
+    let oldestSame = null;
+    for (let i = 0; i < this._activeVoices.length; i++) {
+      const v = this._activeVoices[i];
+      if (v.id === id) {
+        sameCount++;
+        if (!oldestSame || v.startedAt < oldestSame.startedAt) {
+          oldestSame = v;
+        }
+      }
+    }
+    if (sameCount >= perIdLimit && oldestSame) {
+      this._stealVoice(oldestSame);
+    }
+
+    while (this._activeVoices.length >= MAX_TOTAL_VOICES) {
+      this._stealVoice(this._activeVoices[0]);
+    }
+  }
+
   _dispatchSfx(id, vol, pan) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running' || this.sfxMuted || !id) return false;
 
     const tNow = nowMs();
-    const prevMs = this.lastPlayedMs.get(id);
-    if (prevMs !== undefined && tNow - prevMs < 28) return false;
-    this.lastPlayedMs.set(id, tNow);
+    const prev = this._lastTrigger.get(id);
+    // Avoid exact same-tick duplicate phase cancellation at the same pan while preserving
+    // rapid nailgun/ricochet/monster polyphony (no 28ms global throttle).
+    if (prev && tNow - prev.ts < SAME_TICK_DEDUPE_MS && Math.abs(pan - prev.pan) <= 8) {
+      return false;
+    }
+    this._lastTrigger.set(id, { ts: tNow, pan });
+
+    this._enforceVoiceLimits(id);
 
     const gainVal = Math.max(0.02, Math.min(1, (vol & 0xff) / 255));
     const panVal = Math.max(-1, Math.min(1, pan / 127));
 
+    let panner = null;
     let dest = this.sfxGain;
     if (typeof ctx.createStereoPanner === 'function' && Math.abs(panVal) > 0.01) {
-      const panner = ctx.createStereoPanner();
+      panner = ctx.createStereoPanner();
       panner.pan.value = panVal;
       panner.connect(this.sfxGain);
       dest = panner;
@@ -671,11 +824,61 @@ export class QuakeAudio {
       g.gain.value = gainVal;
       src.connect(g);
       g.connect(dest);
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        const idx = this._activeVoices.indexOf(voice);
+        if (idx >= 0) this._activeVoices.splice(idx, 1);
+        try { src.disconnect(); } catch (_) {}
+        try { g.disconnect(); } catch (_) {}
+        if (panner) {
+          try { panner.disconnect(); } catch (_) {}
+        }
+      };
+
+      const voice = {
+        id,
+        startedAt: tNow,
+        expiresAt: tNow + Math.ceil((pakBuf.duration || 1.0) * 1000) + 120,
+        stop: () => {
+          const now = ctx.currentTime;
+          try {
+            g.gain.cancelScheduledValues(now);
+            g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+            g.gain.linearRampToValueAtTime(0.0001, now + 0.008);
+            src.stop(now + 0.01);
+          } catch (_) {
+            cleanup();
+          }
+        },
+      };
+
+      src.onended = cleanup;
+      this._activeVoices.push(voice);
       src.start();
       return true;
     }
 
-    this._playSynthSfx(id, gainVal, dest);
+    const synthGain = ctx.createGain();
+    synthGain.gain.value = 1.0;
+    synthGain.connect(dest);
+    const synthVoice = {
+      id,
+      startedAt: tNow,
+      expiresAt: tNow + 650,
+      stop: () => {
+        const now = ctx.currentTime;
+        try {
+          synthGain.gain.cancelScheduledValues(now);
+          synthGain.gain.setValueAtTime(Math.max(0.0001, synthGain.gain.value), now);
+          synthGain.gain.linearRampToValueAtTime(0.0001, now + 0.008);
+        } catch (_) {}
+      },
+    };
+    this._activeVoices.push(synthVoice);
+    this._playSynthSfx(id, gainVal, synthGain);
     return true;
   }
 
@@ -720,13 +923,118 @@ export class QuakeAudio {
     }
   }
 
-  _startAmbient() {
-    if (this._ambientStarted || !this.ctx || !this.ambientGain) return;
-    this._ambientStarted = true;
+  /**
+   * Updates real-time BSP leaf (`ambient0..3`) and static entity (`amb_*`) ambient channel
+   * levels (0..255) from `EngineHudStatus`, smoothly crossfading PAK `ambience/*.wav` loops.
+   */
+  updateAmbient(hud) {
+    if (!hud || typeof hud !== 'object') return;
+    for (const key of AMBIENT_KEYS) {
+      const raw = hud[key];
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        this._ambientLevels[key] = Math.max(0, Math.min(255, raw));
+      }
+    }
+    this._applyPakAmbientGains();
+  }
+
+  _applyPakAmbientGains() {
+    if (!this.ctx || !this._pakAmbientStarted) return;
+    const t = this.ctx.currentTime;
+    for (const [key, ch] of this._pakAmbientChannels.entries()) {
+      const level = this._ambientLevels[key] || 0;
+      // Match Quake snd_dma.c: ambient_level (0.3) * leaf_level; mute below threshold 8
+      const scaled = LEAF_AMBIENT_KEYS.has(key) ? 0.55 : 0.45;
+      const target = level < 8 ? 0 : (level / 255) * scaled;
+      if (typeof ch.gain.gain.setTargetAtTime === 'function') {
+        ch.gain.gain.setTargetAtTime(target, t, 0.18);
+      } else {
+        ch.gain.gain.value = target;
+      }
+    }
+  }
+
+  _syncAmbientMode() {
+    if (!this.ctx || !this.ambientGain) return;
+    const targetMaster = this.ambientMuted ? 0 : this._targetAmbientMasterGain();
+    if (typeof this.ambientGain.gain.setTargetAtTime === 'function') {
+      this.ambientGain.gain.setTargetAtTime(targetMaster, this.ctx.currentTime, 0.08);
+    } else {
+      this.ambientGain.gain.value = targetMaster;
+    }
+
+    if (this.ctx.state !== 'running') return;
+
+    if (this.rawWavs.size > 0) {
+      this._stopSynthAmbient();
+      this._startPakAmbient();
+      this._applyPakAmbientGains();
+    } else {
+      this._stopPakAmbient();
+      this._startSynthAmbient();
+    }
+  }
+
+  _startPakAmbient() {
+    if (this._pakAmbientStarted || !this.ctx || !this.ambientGain || this.rawWavs.size === 0) {
+      return;
+    }
+    this._pakAmbientStarted = true;
     const ctx = this.ctx;
     const t = ctx.currentTime;
 
-    // Dark gothic industrial Quake-inspired drone (detuned low D1 + A1 + filtered rumble)
+    let chIdx = 0;
+    for (const key of AMBIENT_KEYS) {
+      const buf = this._getPakAmbientBuffer(key);
+      if (!buf) continue;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(this.ambientGain);
+      const offset = buf.duration > 0.5 ? (chIdx * 0.37) % buf.duration : 0;
+      src.start(t, offset);
+      this._pakAmbientChannels.set(key, { src, gain });
+      chIdx++;
+    }
+  }
+
+  _stopPakAmbient() {
+    if (!this._pakAmbientStarted && this._pakAmbientChannels.size === 0) return;
+    this._pakAmbientStarted = false;
+    for (const ch of this._pakAmbientChannels.values()) {
+      try { ch.src.stop(); } catch (_) {}
+      try { ch.src.disconnect(); } catch (_) {}
+      try { ch.gain.disconnect(); } catch (_) {}
+    }
+    this._pakAmbientChannels.clear();
+  }
+
+  _stopSynthAmbient() {
+    if (!this._synthAmbientStarted && this._synthAmbientNodes.length === 0) return;
+    this._synthAmbientStarted = false;
+    for (let i = 0; i < this._synthAmbientNodes.length; i++) {
+      const node = this._synthAmbientNodes[i];
+      if (typeof node.stop === 'function') {
+        try { node.stop(); } catch (_) {}
+      }
+      if (typeof node.disconnect === 'function') {
+        try { node.disconnect(); } catch (_) {}
+      }
+    }
+    this._synthAmbientNodes.length = 0;
+  }
+
+  _startSynthAmbient() {
+    if (this._synthAmbientStarted || !this.ctx || !this.ambientGain) return;
+    this._synthAmbientStarted = true;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+
+    // Demo-mode fallback: dark gothic industrial Quake-inspired drone (replaced by real
+    // pak0.pak ambience/*.wav loops whenever a .pak is loaded)
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 175;
@@ -743,7 +1051,7 @@ export class QuakeAudio {
       osc.connect(g);
       g.connect(lp);
       osc.start(t);
-      this._ambientNodes.push(osc, g);
+      this._synthAmbientNodes.push(osc, g);
     }
 
     // Slow breathing filter modulation
@@ -755,7 +1063,7 @@ export class QuakeAudio {
     lfo.connect(lfoGain);
     lfoGain.connect(lp.frequency);
     lfo.start(t);
-    this._ambientNodes.push(lfo, lfoGain, lp);
+    this._synthAmbientNodes.push(lfo, lfoGain, lp);
 
     // Subtle cavernous wind / distant iron resonance
     if (this.noiseBuffer) {
@@ -772,7 +1080,7 @@ export class QuakeAudio {
       bp.connect(wg);
       wg.connect(this.ambientGain);
       wind.start(t);
-      this._ambientNodes.push(wind, bp, wg);
+      this._synthAmbientNodes.push(wind, bp, wg);
     }
   }
 
@@ -1089,6 +1397,34 @@ export class QuakeAudio {
       case SFX_ID.BOSS_DEATH:
         this._toneSweep(t, 0.85, 120, 28, 'sawtooth', 0.78 * vol, dest);
         this._noiseBurst(t, 0.7, 340, 0.7, 'lowpass', 0.62 * vol, dest);
+        break;
+      // Boss emerge / e1m7 lightning / powerup / trains / ambience SFX (81..87)
+      case SFX_ID.BOSS_OUT:
+        this._toneSweep(t, 0.75, 58, 130, 'sawtooth', 0.74 * vol, dest);
+        this._noiseBurst(t, 0.65, 290, 0.8, 'lowpass', 0.6 * vol, dest);
+        break;
+      case SFX_ID.EVENT_LIGHTNING:
+        this._noiseBurst(t, 0.55, 2600, 1.3, 'bandpass', 0.85 * vol, dest);
+        this._toneSweep(t, 0.5, 160, 620, 'sawtooth', 0.62 * vol, dest);
+        break;
+      case SFX_ID.PROTECT_HIT:
+        this._toneSweep(t, 0.18, 880, 1320, 'triangle', 0.42 * vol, dest);
+        this._toneSweep(t + 0.05, 0.2, 660, 440, 'sine', 0.36 * vol, dest);
+        break;
+      case SFX_ID.TRAIN_MOVE:
+        this._noiseBurst(t, 0.42, 240, 1.5, 'lowpass', 0.48 * vol, dest);
+        this._toneSweep(t, 0.4, 78, 64, 'sawtooth', 0.34 * vol, dest);
+        break;
+      case SFX_ID.TRAIN_STOP:
+        this._noiseBurst(t, 0.24, 320, 1.1, 'lowpass', 0.54 * vol, dest);
+        this._toneSweep(t, 0.22, 95, 42, 'triangle', 0.42 * vol, dest);
+        break;
+      case SFX_ID.WINDFLY:
+        this._noiseBurst(t, 0.4, 1100, 2.2, 'bandpass', 0.46 * vol, dest);
+        this._toneSweep(t, 0.38, 420, 180, 'sine', 0.24 * vol, dest);
+        break;
+      case SFX_ID.TALK:
+        this._toneSweep(t, 0.07, 620, 880, 'triangle', 0.32 * vol, dest);
         break;
       default:
         // Monster vocalizations (sight / attack / pain / death)

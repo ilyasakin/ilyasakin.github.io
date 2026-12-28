@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="/bloodpsx/" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bloodpsx — Pure Blood PlayStation 1 Emulator (WebAssembly)</title>
+  <meta name="description" content="A pure-Blood (caps: [], zero unsafe) PlayStation 1 (PSX) emulator compiling to zero-import WebAssembly with MIPS R3000A CPU, GTE 3D, software GPU, 24-channel ADPCM SPU, and live hardware inspector." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ilyasakin.dev/bloodpsx/" />
+  <meta property="og:title" content="bloodpsx — Pure Blood PlayStation 1 Emulator" />
+  <meta property="og:description" content="PlayStation 1 emulator written in pure Blood (caps: [], zero unsafe) running in zero-import WebAssembly with GTE 3D, SPU 44.1 kHz audio, and live VRAM inspector." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="psx-glyphs" aria-hidden="true">
+        <span class="g-tri">&#x25B3;</span>
+        <span class="g-cir">&#x25CB;</span>
+        <span class="g-crs">&#x2715;</span>
+        <span class="g-sqr">&#x25A1;</span>
+      </div>
+      <div class="brand-title">
+        <h1>BLOODPSX</h1>
+        <span class="brand-sub">Pure Blood PS1 &middot; caps: [] &middot; 0 Wasm Imports</span>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button id="btn-load-exe" class="btn primary" type="button" title="Load PS-X EXE or Disc (.exe, .bin, .cue, .iso, .chd)">Load EXE / Disc</button>
+      <button id="btn-load-bios" class="btn" type="button" title="Load optional 512 KB PS1 BIOS (.bin)">BIOS</button>
+      <button id="btn-demo" class="btn" type="button" title="Boot bundled 3D PSX homebrew demo">3D Demo</button>
+
+      <span class="tool-sep" aria-hidden="true"></span>
+
+      <button id="btn-pause" class="btn" type="button" title="Pause / Resume emulation (P)">Pause</button>
+      <button id="btn-reset" class="btn" type="button" title="Reset PS1">Reset</button>
+
+      <span class="tool-sep" aria-hidden="true"></span>
+
+      <button id="btn-crt" class="btn active" type="button" title="Toggle CRT scanlines vs sharp pixels">CRT</button>
+      <button id="btn-aspect" class="btn active" type="button" title="Toggle 4:3 aspect ratio lock">4:3</button>
+      <button id="btn-fullscreen" class="btn" type="button" title="Fullscreen display (F)">Full</button>
+
+      <span class="tool-sep" aria-hidden="true"></span>
+
+      <button id="btn-audio" class="btn" type="button" title="Mute / Unmute 44.1 kHz SPU audio (M)">Audio</button>
+      <label class="volume-wrap" title="Master SPU Volume">
+        <input id="volume-slider" type="range" min="0" max="100" value="75" aria-label="Volume" />
+      </label>
+
+      <button id="btn-inspector" class="btn" type="button" title="Toggle live CPU/GPU/VRAM/TTY Inspector (Tab)">Inspector</button>
+    </div>
+  </header>
+
+  <main id="workspace" class="workspace">
+    <section class="console-column">
+      <div class="bezel">
+        <div class="bezel-top">
+          <div class="led-group">
+            <span id="power-led" class="power-led" aria-hidden="true"></span>
+            <span id="media-label">Booting 3D Homebrew Demo...</span>
+          </div>
+          <div class="bezel-pills">
+            <span id="pill-mc" class="pill good mc-pill hidden" aria-live="polite">MC1 Saved</span>
+            <span id="pill-bios" class="pill accent">HLE BIOS</span>
+            <span id="pill-res" class="pill">320&times;240</span>
+            <span id="pill-fps" class="pill good">-- FPS</span>
+            <span id="pill-pad" class="pill pad-pill" title="Keyboard controls active — connect a USB or Bluetooth gamepad for P1/P2"><span id="pill-analog-led" class="pad-led" aria-hidden="true"></span><span id="pill-pad-text">Keyboard</span><span id="pill-rumble-dot" class="rumble-dot" aria-hidden="true"></span></span>
+          </div>
+        </div>
+
+        <div id="stage-wrap" class="stage-wrap aspect-4-3 crt-on">
+          <canvas id="psx-canvas" width="320" height="240" tabindex="0" aria-label="PlayStation 1 Display"></canvas>
+          <div class="crt-overlay" aria-hidden="true"></div>
+
+          <div id="stage-banner" class="stage-banner">
+            <div id="banner-text">Loading bloodpsx.wasm...</div>
+            <small id="banner-sub">Zero-import pure-Blood WebAssembly</small>
+          </div>
+
+          <div class="stage-toast">
+            <span id="toast-text"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pad-strip">
+        <div class="pad-visual" role="group" aria-label="PS1 Controller Buttons">
+          <div class="pad-group">
+            <button class="pad-key" data-btn="LEFT" type="button">&#x25C0;</button>
+            <button class="pad-key" data-btn="UP" type="button">&#x25B2;</button>
+            <button class="pad-key" data-btn="DOWN" type="button">&#x25BC;</button>
+            <button class="pad-key" data-btn="RIGHT" type="button">&#x25B6;</button>
+          </div>
+          <div class="pad-group">
+            <button class="pad-key" data-btn="SELECT" type="button">SEL</button>
+            <button id="btn-analog" class="pad-key analog-btn" type="button" aria-pressed="false" title="Toggle DualShock Analog mode 0x73 (F2)">
+              <span class="analog-led" aria-hidden="true"></span>
+              <span>ANALOG</span>
+            </button>
+            <button class="pad-key" data-btn="START" type="button">START</button>
+          </div>
+          <div class="pad-group">
+            <button class="pad-key" data-btn="L2" type="button">L2</button>
+            <button class="pad-key" data-btn="L1" type="button">L1</button>
+            <button class="pad-key" data-btn="R1" type="button">R1</button>
+            <button class="pad-key" data-btn="R2" type="button">R2</button>
+          </div>
+          <div class="pad-group">
+            <button class="pad-key k-tri" data-btn="TRIANGLE" type="button">&#x25B3;</button>
+            <button class="pad-key k-cir" data-btn="CIRCLE" type="button">&#x25CB;</button>
+            <button class="pad-key k-crs" data-btn="CROSS" type="button">&#x2715;</button>
+            <button class="pad-key k-sqr" data-btn="SQUARE" type="button">&#x25A1;</button>
+          </div>
+        </div>
+
+        <div class="pad-legend">
+          <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> D-Pad</span>
+          <span><kbd>Z</kbd>/<kbd>J</kbd> &#x2715;</span>
+          <span><kbd>X</kbd>/<kbd>K</kbd> &#x25CB;</span>
+          <span><kbd>C</kbd>/<kbd>U</kbd> &#x25A1;</span>
+          <span><kbd>V</kbd>/<kbd>I</kbd> &#x25B3;</span>
+          <span><kbd>Q</kbd>/<kbd>E</kbd> L1/R1</span>
+          <span><kbd>1</kbd>/<kbd>3</kbd> L2/R2</span>
+          <span><kbd>Enter</kbd> Start</span>
+          <span><kbd>Shift</kbd> Select</span>
+          <span><kbd>F2</kbd> Analog</span>
+        </div>
+      </div>
+    </section>
+
+    <aside id="inspector-panel" class="inspector" aria-label="Live Hardware Inspector">
+      <section class="card">
+        <div class="card-head">
+          <span>Telemetry</span>
+          <span id="insp-audio-mode">SPU 44.1 kHz</span>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric"><label>FPS</label><strong id="m-fps">--</strong></div>
+          <div class="metric"><label>Frame ms</label><strong id="m-ms">--</strong></div>
+          <div class="metric"><label>Frames</label><strong id="m-frames">0</strong></div>
+          <div class="metric"><label>Audio Buf</label><strong id="m-audio">0%</strong></div>
+        </div>
+      </section>
+
+      <section class="card" id="memcard-card">
+        <div class="card-head">
+          <span>Memory Cards</span>
+          <span id="mc-persist-badge" class="mc-badge">IndexedDB</span>
+        </div>
+        <div class="mc-tabs" role="tablist" aria-label="Memory Card Slots">
+          <button id="mc-tab-0" class="mc-tab active" type="button" role="tab" aria-selected="true" data-mc-slot="0">
+            Slot 1 <span id="mc-tab-count-0" class="mc-tab-count">0/15</span>
+          </button>
+          <button id="mc-tab-1" class="mc-tab" type="button" role="tab" aria-selected="false" data-mc-slot="1">
+            Slot 2 <span id="mc-tab-count-1" class="mc-tab-count">0/15</span>
+          </button>
+        </div>
+        <div class="mc-meter-row">
+          <div id="mc-block-bar" class="mc-block-bar" aria-hidden="true"></div>
+          <span id="mc-usage-text" class="mc-usage-text">0 / 15 blocks</span>
+        </div>
+        <div class="mc-actions">
+          <button id="btn-mc-import" class="mini-btn" type="button" title="Import 128 KiB .mcr/.mcd/.srm into selected slot">Import .mcr</button>
+          <button id="btn-mc-export" class="mini-btn" type="button" title="Export DuckStation-compatible 128 KiB .mcr">Export .mcr</button>
+          <button id="btn-mc-format" class="mini-btn danger" type="button" title="Format selected Memory Card slot">Format</button>
+        </div>
+        <div id="mc-save-list" class="mc-save-list" aria-live="polite">
+          <div class="mc-empty">Empty Memory Card (15 blocks free)</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span>CPU R3000A</span>
+          <button id="btn-toggle-gprs" class="mini-btn" type="button">All 32 GPRs</button>
+        </div>
+        <div class="reg-summary">
+          <div class="reg-cell"><span class="rn">PC</span><span class="rv" id="r-pc">0x00000000</span></div>
+          <div class="reg-cell"><span class="rn">SP</span><span class="rv" id="r-sp">0x00000000</span></div>
+          <div class="reg-cell"><span class="rn">GP</span><span class="rv" id="r-gp">0x00000000</span></div>
+          <div class="reg-cell"><span class="rn">SR</span><span class="rv" id="r-sr">0x00000000</span></div>
+          <div class="reg-cell"><span class="rn">CAUSE</span><span class="rv" id="r-cause">0x00000000</span></div>
+          <div class="reg-cell"><span class="rn">CYCLES</span><span class="rv" id="r-cycles">0</span></div>
+        </div>
+        <div id="gpr-grid" class="reg-grid hidden"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span>GPU &amp; 1024&times;512 VRAM</span>
+          <span id="gpu-stat-badge">STAT 0x00000000</span>
+        </div>
+        <div class="gpu-grid">
+          <div class="reg-cell"><span class="rn">RES</span><span class="rv" id="g-res">320&times;240</span></div>
+          <div class="reg-cell"><span class="rn">DISP</span><span class="rv" id="g-disp">0, 0</span></div>
+          <div class="reg-cell"><span class="rn">AREA</span><span class="rv" id="g-area">(0,0)-(320,240)</span></div>
+          <div class="reg-cell"><span class="rn">TEXPG</span><span class="rv" id="g-texpage">0x0000</span></div>
+        </div>
+        <div class="vram-wrap">
+          <canvas id="vram-canvas" width="1024" height="512"></canvas>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span>BIOS TTY Console</span>
+          <button id="btn-clear-tty" class="mini-btn" type="button">Clear</button>
+        </div>
+        <pre id="tty-console" class="tty-box"></pre>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer-note">
+    Drag &amp; drop a PS1 <code>.exe</code>, <code>.chd</code>, <code>.bin</code>/<code>.cue</code>, <code>.iso</code>, <code>.mcr</code> Memory Card, or optional 512 KB BIOS anywhere &middot; Built in pure Blood (<code>caps: []</code>, zero <code>unsafe</code>)
+  </footer>
+
+  <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+    <h2>Drop PS1 Image, BIOS, or Memory Card</h2>
+    <p>Supports PS-X <code>.exe</code>, disc <code>.chd</code> / <code>.bin</code> / <code>.cue</code> / <code>.iso</code>, 512 KB BIOS <code>.bin</code>, and 128 KB <code>.mcr</code> / <code>.mcd</code> / <code>.srm</code></p>
+  </div>
+
+  <input id="file-media" class="sr-only" type="file" accept=".exe,.ps-exe,.bin,.iso,.img,.cue,.chd,.mcr,.mcd,.srm" multiple />
+  <input id="file-bios" class="sr-only" type="file" accept=".bin,.rom" />
+  <input id="file-memcard" class="sr-only" type="file" accept=".mcr,.mcd,.srm" />
+
+  <script type="module" src="./bloodpsx.js"></script>
+</body>
+</html>

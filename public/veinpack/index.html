@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/veinpack/" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>veinpack Studio — Pure-Blood Zero-Import Wasm Bundler</title>
+  <meta name="description" content="Zero-dependency Pure-Blood Webpack-compatible JS/TS/JSX/CSS bundler running live in zero-import WebAssembly." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="studio-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand">
+          <img src="assets/icon.png" alt="veinpack icon" class="brand-icon" width="28" height="28" />
+          <span class="brand-name">veinpack<span class="brand-dot">.</span></span>
+          <span class="brand-tag">STUDIO v1.0</span>
+        </div>
+
+        <div class="preset-bar" role="tablist" aria-label="Project Presets" id="preset-bar">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button
+          id="wasm-security-badge"
+          class="security-badge status-loading"
+          type="button"
+          title="Click to inspect WebAssembly module import/export verification"
+        >
+          <span class="badge-pulse" aria-hidden="true"></span>
+          <span id="wasm-badge-label">Loading veinpack.wasm…</span>
+        </button>
+
+        <button
+          id="toggle-banner-btn"
+          class="btn-icon"
+          type="button"
+          title="Toggle Studio Hero Banner"
+          aria-expanded="true"
+          aria-controls="hero-banner"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+        </button>
+
+        <button id="bundle-now-btn" class="btn-primary" type="button" title="Bundle project (Cmd/Ctrl + Enter)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <polygon points="6,4 20,12 6,20" />
+          </svg>
+          <span>Bundle Now</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Brand Hero Banner Accent (uses web/assets/banner.png) -->
+    <section id="hero-banner" class="hero-banner" aria-label="veinpack Studio Overview">
+      <div class="hero-backdrop">
+        <img src="assets/banner.png" alt="veinpack — Pure-Blood Webpack-Compatible Bundler" class="hero-banner-img" />
+        <div class="hero-scrim" aria-hidden="true"></div>
+      </div>
+      <div class="hero-content">
+        <div class="hero-copy">
+          <div class="hero-kicker">PURE-BLOOD ENGINE &bull; CAPS: [] &bull; 0 UNSAFE &bull; 0 WASM IMPORTS</div>
+          <p class="hero-subtitle" id="preset-description">
+            Bit-exact deterministic JS, TypeScript, JSX &amp; CSS bundling running 100% client-side in sandboxed WebAssembly.
+          </p>
+        </div>
+        <div class="hero-pills">
+          <span class="hero-pill">Webpack 5 Compatible</span>
+          <span class="hero-pill">Scope Hoisting + Tree-Shaking</span>
+          <span class="hero-pill">Source Map v3 VLQ</span>
+          <span class="hero-pill">Zero External CDN</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Telemetry & Options Ribbon -->
+    <section class="control-ribbon" aria-label="Telemetry and Bundler Options">
+      <!-- Live Telemetry Bar -->
+      <div class="telemetry-bar" id="telemetry-bar">
+        <div class="metric-chip" title="Wall-clock bundle time inside veinpack.wasm">
+          <span class="metric-label">TIME</span>
+          <span class="metric-value metric-crimson" id="metric-time">—</span>
+        </div>
+        <div class="metric-chip" title="Total raw input source bytes to bundled output bytes">
+          <span class="metric-label">SIZE</span>
+          <span class="metric-value" id="metric-size">—</span>
+        </div>
+        <div class="metric-chip" title="Real browser CompressionStream('gzip') output size">
+          <span class="metric-label">GZIP</span>
+          <span class="metric-value metric-emerald" id="metric-gzip">—</span>
+        </div>
+        <div class="metric-chip" title="Dead code bytes eliminated by tree-shaking and DCE">
+          <span class="metric-label">SHAKEN</span>
+          <span class="metric-value metric-amber" id="metric-shaken">—</span>
+        </div>
+        <button class="metric-chip metric-hash-btn" id="metric-hash-btn" type="button" title="Click to copy bit-exact SHA-256 bundle hash">
+          <span class="metric-label">SHA-256</span>
+          <span class="metric-value mono" id="metric-hash">—</span>
+        </button>
+        <div class="metric-chip" title="Raw veinpack.wasm binary size">
+          <span class="metric-label">WASM</span>
+          <span class="metric-value mono" id="metric-wasm-size">—</span>
+        </div>
+      </div>
+
+      <!-- Bundler Options Bar -->
+      <div class="options-bar" id="options-bar">
+        <div class="option-group">
+          <span class="option-label">Mode</span>
+          <div class="segmented" role="radiogroup" aria-label="Build Mode">
+            <button type="button" class="seg-btn active" data-mode="production" id="mode-prod">prod</button>
+            <button type="button" class="seg-btn" data-mode="development" id="mode-dev">dev</button>
+          </div>
+        </div>
+
+        <label class="toggle-chip">
+          <input type="checkbox" id="opt-minify" checked />
+          <span>Minify</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="opt-treeshake" checked />
+          <span>Tree-Shake</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="opt-hoist" checked />
+          <span>Scope Hoist</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="opt-split" checked />
+          <span>Split Chunks</span>
+        </label>
+
+        <div class="option-group">
+          <label class="option-label" for="opt-sourcemap">Map</label>
+          <select id="opt-sourcemap" class="option-select">
+            <option value="source-map" selected>source-map</option>
+            <option value="inline-source-map">inline</option>
+            <option value="false">false</option>
+          </select>
+        </div>
+
+        <label class="toggle-chip toggle-auto" title="Automatically re-bundle when files or options change">
+          <input type="checkbox" id="opt-autobundle" checked />
+          <span>Auto</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Universal Drop-In Config Switcher Bar (shown on Preset 06) -->
+    <section class="dropin-bar" id="dropin-bar" aria-label="Drop-In Bundler Config Switcher" hidden>
+      <div class="dropin-label">
+        <span class="dropin-kicker">DROP-IN COMPAT</span>
+        <span class="muted">Switch native config live (zero rewrite):</span>
+      </div>
+      <div class="dropin-pills" id="dropin-pills" role="tablist" aria-label="Source Bundler Configs"></div>
+      <div class="dropin-detected mono" id="dropin-detected">Auto-discovered by veinpack.wasm</div>
+    </section>
+
+    <!-- Main IDE Workspace -->
+    <main class="workspace" id="workspace">
+      <!-- Left Pane: File Explorer + Code Editor -->
+      <section class="pane pane-left" id="pane-left" aria-label="Virtual Project Editor">
+        <!-- File Tree Sidebar -->
+        <aside class="file-sidebar" id="file-sidebar">
+          <div class="sidebar-header">
+            <div class="sidebar-title">
+              <span>PROJECT FILES</span>
+              <span class="count-pill" id="file-count-pill">0</span>
+            </div>
+            <div class="sidebar-actions">
+              <button type="button" class="btn-tiny" id="btn-add-file" title="New file">+ File</button>
+              <button type="button" class="btn-tiny" id="btn-reset-preset" title="Reset preset to defaults">Reset</button>
+            </div>
+          </div>
+
+          <div class="sidebar-search-wrap">
+            <input
+              type="search"
+              id="file-filter-input"
+              class="sidebar-search"
+              placeholder="Filter files…"
+              aria-label="Filter project files"
+            />
+          </div>
+
+          <div class="file-tree" id="file-tree" role="tree" aria-label="Project File Tree">
+            <!-- Populated by app.js -->
+          </div>
+        </aside>
+
+        <!-- Code Editor Column -->
+        <div class="editor-column">
+          <div class="editor-header">
+            <div class="editor-breadcrumb">
+              <span class="file-ext-dot" id="active-file-dot"></span>
+              <span class="editor-filename mono" id="active-file-path">src/index.tsx</span>
+              <span class="entry-badge" id="active-entry-badge" hidden>ENTRY</span>
+            </div>
+            <div class="editor-meta">
+              <span class="mono muted" id="editor-stats">0 lines &bull; 0 B</span>
+              <button type="button" class="btn-tiny" id="btn-rename-file" title="Rename active file">Rename</button>
+              <button type="button" class="btn-tiny btn-danger-ghost" id="btn-delete-file" title="Delete active file">Delete</button>
+            </div>
+          </div>
+
+          <div class="editor-stage" id="editor-stage">
+            <div class="editor-gutter mono" id="editor-gutter" aria-hidden="true">1</div>
+            <div class="editor-scroll-wrap" id="editor-scroll-wrap">
+              <pre class="editor-highlight mono" id="editor-highlight" aria-hidden="true"><code id="editor-highlight-code"></code></pre>
+              <textarea
+                id="code-editor"
+                class="editor-textarea mono"
+                spellcheck="false"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                aria-label="Source code editor"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Resizable Splitter -->
+      <div class="workspace-splitter" id="workspace-splitter" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize panes"></div>
+
+      <!-- Right Pane: Output & Inspector Tabs -->
+      <section class="pane pane-right" id="pane-right" aria-label="Bundle Output and Inspector">
+        <div class="output-tabs-header">
+          <div class="output-tabs" role="tablist" aria-label="Output Inspector Views">
+            <button type="button" class="out-tab active" role="tab" aria-selected="true" data-tab="js" id="tab-btn-js">
+              JS Chunks <span class="tab-badge" id="tab-badge-js">0</span>
+            </button>
+            <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="css" id="tab-btn-css">
+              CSS Output <span class="tab-badge" id="tab-badge-css">0</span>
+            </button>
+            <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="sourcemap" id="tab-btn-sourcemap">
+              Source Map
+            </button>
+            <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="analyzer" id="tab-btn-analyzer">
+              Analyzer
+            </button>
+            <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="preview" id="tab-btn-preview">
+              Preview &amp; Console <span class="tab-badge tab-badge-live" id="tab-badge-preview">LIVE</span>
+            </button>
+          </div>
+          <div class="output-header-actions">
+            <span class="bundle-status-pill" id="bundle-status-pill">Ready</span>
+          </div>
+        </div>
+
+        <!-- Diagnostics Banner (hidden unless warnings/errors) -->
+        <div class="diagnostics-banner" id="diagnostics-banner" hidden></div>
+
+        <!-- Tab Panel: JS Chunks -->
+        <div class="tab-panel active" id="panel-js" role="tabpanel" aria-labelledby="tab-btn-js">
+          <div class="subbar">
+            <div class="chunk-pills" id="js-chunk-pills"></div>
+            <div class="subbar-actions">
+              <span class="mono muted" id="js-chunk-meta"></span>
+              <button type="button" class="btn-tiny" id="btn-copy-js">Copy</button>
+              <button type="button" class="btn-tiny" id="btn-download-js">Download</button>
+            </div>
+          </div>
+          <div class="code-viewer-wrap">
+            <pre class="code-viewer mono" id="js-output-viewer"><code>// Waiting for veinpack.wasm bundle…</code></pre>
+          </div>
+        </div>
+
+        <!-- Tab Panel: CSS Output -->
+        <div class="tab-panel" id="panel-css" role="tabpanel" aria-labelledby="tab-btn-css">
+          <div class="subbar">
+            <div class="chunk-pills" id="css-chunk-pills"></div>
+            <div class="subbar-actions">
+              <span class="mono muted" id="css-chunk-meta"></span>
+              <button type="button" class="btn-tiny" id="btn-copy-css">Copy</button>
+            </div>
+          </div>
+          <div class="code-viewer-wrap">
+            <pre class="code-viewer mono" id="css-output-viewer"><code>/* No CSS emitted for current bundle */</code></pre>
+          </div>
+        </div>
+
+        <!-- Tab Panel: Source Map -->
+        <div class="tab-panel" id="panel-sourcemap" role="tabpanel" aria-labelledby="tab-btn-sourcemap">
+          <div class="subbar">
+            <div class="chunk-pills" id="sm-chunk-pills"></div>
+            <div class="subbar-actions">
+              <div class="segmented" role="radiogroup" aria-label="Source Map View Mode">
+                <button type="button" class="seg-btn active" data-sm-view="vlq" id="sm-view-vlq">VLQ Mappings</button>
+                <button type="button" class="seg-btn" data-sm-view="json" id="sm-view-json">Raw v3 JSON</button>
+              </div>
+              <button type="button" class="btn-tiny" id="btn-copy-sm">Copy</button>
+            </div>
+          </div>
+          <div class="sourcemap-stage" id="sourcemap-stage"></div>
+        </div>
+
+        <!-- Tab Panel: Analyzer (Treemap & Module Graph) -->
+        <div class="tab-panel" id="panel-analyzer" role="tabpanel" aria-labelledby="tab-btn-analyzer">
+          <div class="subbar">
+            <div class="segmented" role="radiogroup" aria-label="Analyzer View">
+              <button type="button" class="seg-btn active" data-analyzer="treemap" id="analyzer-view-treemap">Treemap</button>
+              <button type="button" class="seg-btn" data-analyzer="graph" id="analyzer-view-graph">Module Graph</button>
+            </div>
+            <div class="analyzer-legend" id="analyzer-legend">
+              <span class="legend-item"><i class="dot dot-kept"></i>Kept</span>
+              <span class="legend-item"><i class="dot dot-shaken"></i>Tree-Shaken</span>
+              <span class="legend-item"><i class="dot dot-async"></i>Async Split</span>
+              <span class="legend-item"><i class="dot dot-css"></i>CSS / Asset</span>
+            </div>
+          </div>
+          <div class="shaken-summary-bar" id="shaken-summary-bar"></div>
+          <div class="analyzer-canvas-wrap" id="analyzer-canvas-wrap">
+            <div id="analyzer-stage" class="analyzer-stage"></div>
+            <div id="analyzer-tooltip" class="analyzer-tooltip" hidden></div>
+          </div>
+        </div>
+
+        <!-- Tab Panel: Live Sandboxed Preview & Console -->
+        <div class="tab-panel" id="panel-preview" role="tabpanel" aria-labelledby="tab-btn-preview">
+          <div class="subbar">
+            <div class="preview-status">
+              <span class="sandbox-pill">SANDBOXED IFRAME &bull; allow-scripts</span>
+              <span class="mono muted" id="preview-exec-time"></span>
+            </div>
+            <div class="subbar-actions">
+              <button type="button" class="btn-tiny" id="btn-rerun-preview">Re-run</button>
+              <button type="button" class="btn-tiny" id="btn-clear-console">Clear Console</button>
+            </div>
+          </div>
+          <div class="preview-split">
+            <div class="preview-frame-wrap">
+              <iframe
+                id="sandbox-iframe"
+                class="sandbox-iframe"
+                sandbox="allow-scripts"
+                title="Live Sandboxed Bundle Preview"
+              ></iframe>
+            </div>
+            <div class="console-pane">
+              <div class="console-header">
+                <span>SANDBOX CONSOLE</span>
+                <span class="count-pill" id="console-count-pill">0</span>
+              </div>
+              <div class="console-log-list mono" id="console-log-list" role="log" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Wasm Zero-Import Security Verification Modal -->
+  <div class="modal-backdrop" id="wasm-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="wasm-modal-title">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <img src="assets/icon.png" alt="" width="20" height="20" />
+          <h2 id="wasm-modal-title">WebAssembly Zero-Import Verification</h2>
+        </div>
+        <button type="button" class="btn-icon" id="wasm-modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="wasm-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- File Add / Rename Dialog -->
+  <div class="modal-backdrop" id="file-dialog-modal" hidden>
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="file-dialog-title">
+      <div class="modal-header">
+        <h2 id="file-dialog-title">New File</h2>
+        <button type="button" class="btn-icon" id="file-dialog-close" aria-label="Close dialog">&times;</button>
+      </div>
+      <form id="file-dialog-form" class="modal-body">
+        <label class="field-label" for="file-dialog-input">Virtual POSIX Path (e.g. <code>src/utils/math.ts</code>)</label>
+        <input id="file-dialog-input" class="field-input mono" type="text" required autocomplete="off" />
+        <p class="field-error" id="file-dialog-error" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" id="file-dialog-cancel">Cancel</button>
+          <button type="submit" class="btn-primary" id="file-dialog-submit">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

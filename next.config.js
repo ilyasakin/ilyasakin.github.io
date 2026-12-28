@@ -27,6 +27,10 @@ const nextConfig = {
       { source: '/bloodpdf/', destination: '/bloodpdf/index.html' },
       { source: '/bloodywasm-optimizer', destination: '/bloodywasm-optimizer/index.html' },
       { source: '/bloodywasm-optimizer/', destination: '/bloodywasm-optimizer/index.html' },
+      { source: '/bloodpsx', destination: '/bloodpsx/index.html' },
+      { source: '/bloodpsx/', destination: '/bloodpsx/index.html' },
+      { source: '/veinpack', destination: '/veinpack/index.html' },
+      { source: '/veinpack/', destination: '/veinpack/index.html' },
     ]
   },
   async headers() {
