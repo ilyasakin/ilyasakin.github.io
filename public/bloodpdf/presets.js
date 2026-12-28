@@ -1,22 +1,24 @@
 /**
- * bloodpdf v1.0.0 — Global Production HTML+CSS Document Presets (11 Presets).
+ * bloodpdf v1.0.0 — Global Production HTML+CSS Document Presets (13 Presets).
  *
  * Shared by the Live Web Studio (`web/app.js`), the reproducible benchmark
  * suite (`bench/run.mjs`), and Chrome 159 visual/structural verification.
  *
  * Every preset exercises real-world paged-media features with zero external
  * network dependencies (caps: [] / SSRF-impossible):
- *   1. invoice      — Global Enterprise SaaS Invoice (USD/EUR, SVG logo + QR)
- *   2. report       — 4-Page Executive Financial Report (SVG charts, repeating <thead>, bookmarks)
- *   3. showcase     — 3-Page HTML5/CSS3 & Media Lab (JPEG/RGBA PNG, column-count, float, forms, colspan/rowspan)
- *   4. catalog      — Visual Product Catalog (2×3 CSS Grid, 6 raster covers, absolute badges, box-shadow)
- *   5. telemetry    — Lab Telemetry & Audit Sheet (circular avatar, ellipsis, gradient bars, SVG waveform, signature)
- *   6. resume       — Modern 2-Column CV / Resume (CSS Grid, Flexbox pills, SVG monogram)
- *   7. spec         — Technical Paper / API Spec (TOC #anchor links, code blocks, SVG diagram, bookmarks)
- *   8. ticket       — Boarding Pass & VIP Summit Pass (SFO→ZRH, dashed tear line, barcode + 2D QR)
- *   9. multilingual — Global UTF-8 & Multi-Currency (EN·DE·FR·ES·PL·TR ğüşiöçĞÜŞİÖÇ, $€£¥₺, math & ligatures)
- *  10. stress50     — 50+ Page Multi-Region Ledger Stress Test (2,150 rows, sub-50ms)
- *  11. stress100    — 100+ Page Extreme Ledger Stress Test (4,300 rows, live in browser Wasm)
+ *   1. invoice       — Global Enterprise SaaS Invoice (USD/EUR, SVG logo + QR)
+ *   2. report        — 4-Page Executive Financial Report (SVG charts, repeating <thead>, bookmarks)
+ *   3. showcase      — 3-Page HTML5/CSS3 & Media Lab (JPEG/RGBA PNG, column-count, float, forms, colspan/rowspan)
+ *   4. catalog       — Visual Product Catalog (2×3 CSS Grid, 6 raster covers, absolute badges, box-shadow)
+ *   5. telemetry     — Lab Telemetry & Audit Sheet (circular avatar, ellipsis, gradient bars, SVG waveform, signature)
+ *   6. resume        — Modern 2-Column CV / Resume (CSS Grid, Flexbox pills, SVG monogram)
+ *   7. spec          — Technical Paper / API Spec (TOC #anchor links, code blocks, SVG diagram, bookmarks)
+ *   8. ticket        — Boarding Pass & VIP Summit Pass (SFO→ZRH, dashed tear line, barcode + 2D QR)
+ *   9. multilingual  — Global UTF-8 & Multi-Currency (EN·DE·FR·ES·PL·TR ğüşiöçĞÜŞİÖÇ, $€£¥₺, math & ligatures)
+ *  10. stress50      — 50+ Page Multi-Region Ledger Stress Test (2,150 rows, sub-50ms)
+ *  11. stress100     — 100+ Page Extreme Ledger Stress Test (4,300 rows, live in browser Wasm)
+ *  12. rtl-arabic    — Arabic & Persian RTL Commercial Invoice (dir="rtl", harakat, Lam-Alef, BiDi, QR)
+ *  13. world-scripts — Global World Scripts & Alphabets Specimen (14 writing systems, BiDi, GPOS, CJK UAX #14)
  */
 import { getPresetMedia } from './preset-media.js';
 
@@ -2256,7 +2258,7 @@ const PRESET_SPEC_HTML = `<!doctype html>
   </div>
   <p>When compiled to WebAssembly, <code>WebAssembly.Module.imports(mod).length === 0</code> holds strictly. Even malicious HTML containing <code>&lt;img src="http://169.254.169.254/latest/meta-data/"&gt;</code> or <code>&lt;link href="file:///etc/passwd"&gt;</code> cannot perform I/O because no host import exists to invoke.</p>
 
-  <pre><code>// core/package.blood — enforced at compile time by Blood 0.0.23
+  <pre><code>// core/package.blood — enforced at compile time by Blood 0.0.25
 package bloodpdf {
   version: "1.0.0",
   caps: [],        // ZERO host capabilities: no Fs, no Net, no Env, no Clock
@@ -3258,6 +3260,823 @@ const PRESET_MULTILINGUAL_HTML = `<!doctype html>
 </body>
 </html>`;
 
+// ============================================================================
+// PRESET 12 — Arabic & Persian RTL Commercial Invoice (dir="rtl", Harakat, BiDi)
+// ============================================================================
+const RTL_INVOICE_QR = buildVectorQrSvg(0x20260627, 74, '#111827', '#ffffff');
+
+const PRESET_RTL_ARABIC_HTML = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>فاتورة إلكترونية INV-2026-0842 — شركة النجم السحابي للأنظمة</title>
+  <meta name="author" content="شركة النجم السحابي للأنظمة" />
+  <style>
+    :root {
+      --crimson: #c8102e;
+      --ink: #111827;
+      --muted: #4b5563;
+      --soft: #6b7280;
+      --line: #e5e7eb;
+      --surface: #f8fafc;
+      --emerald: #047857;
+      --emerald-bg: #ecfdf5;
+    }
+    @page {
+      size: A4 portrait;
+      margin: 12mm 14mm 13mm 14mm;
+      @bottom-left {
+        content: "Page " counter(page) " / " counter(pages);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 7.5pt;
+        color: #6b7280;
+      }
+      @bottom-right {
+        content: "bloodpdf.dev · ZATCA e-Invoice · INV-2026-0842";
+        font-family: "IBM Plex Sans", sans-serif;
+        font-size: 7.5pt;
+        color: #6b7280;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      direction: rtl;
+      font-family: "Noto Sans Arabic", "IBM Plex Sans", sans-serif;
+      font-size: 8.6pt;
+      line-height: 1.48;
+      color: var(--ink);
+    }
+    .accent-bar {
+      height: 3.5pt;
+      background: linear-gradient(270deg, #c8102e 0%, #881337 55%, #111827 100%);
+      border-radius: 2pt;
+      margin-bottom: 8pt;
+    }
+    .bismillah-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #111827;
+      color: #f9fafb;
+      border-radius: 6pt;
+      padding: 5pt 11pt;
+      margin-bottom: 10pt;
+    }
+    .bismillah-text {
+      font-size: 10pt;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .hamdala-text {
+      font-size: 7.9pt;
+      color: #fda4af;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 11pt;
+      gap: 10pt;
+    }
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 9pt;
+    }
+    .company-name {
+      font-size: 12.5pt;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0 0 1.5pt 0;
+    }
+    .company-sub {
+      font-size: 7.7pt;
+      color: var(--muted);
+      margin: 0;
+    }
+    .invoice-meta {
+      text-align: left;
+    }
+    .doc-label {
+      font-size: 14pt;
+      font-weight: 700;
+      color: var(--crimson);
+      margin: 0 0 2pt 0;
+    }
+    .doc-id {
+      font-family: "IBM Plex Mono", "Noto Sans Arabic", monospace;
+      font-size: 8pt;
+      color: var(--ink);
+      font-weight: 700;
+      margin: 0 0 3pt 0;
+    }
+    .status-badge {
+      display: inline-block;
+      background-color: var(--emerald-bg);
+      color: var(--emerald);
+      border: 1pt solid #a7f3d0;
+      border-radius: 99pt;
+      padding: 1.5pt 8pt;
+      font-size: 7.4pt;
+      font-weight: 700;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9pt;
+      background-color: var(--surface);
+      border: 1pt solid var(--line);
+      border-radius: 6pt;
+      padding: 8pt 11pt;
+      margin-bottom: 11pt;
+    }
+    .meta-col h3 {
+      margin: 0 0 3.5pt 0;
+      font-size: 7.8pt;
+      font-weight: 700;
+      color: var(--crimson);
+      border-bottom: 0.75pt solid #e2e8f0;
+      padding-bottom: 2.5pt;
+    }
+    .meta-col p {
+      margin: 0 0 2pt 0;
+      font-size: 7.9pt;
+      color: var(--muted);
+    }
+    .meta-col strong {
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .mono {
+      font-family: "IBM Plex Mono", "IBM Plex Sans", monospace;
+      font-size: 7.8pt;
+    }
+    table.items {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10pt;
+    }
+    table.items thead th {
+      background-color: #111827;
+      color: #ffffff;
+      font-size: 7.8pt;
+      font-weight: 700;
+      padding: 6pt 7pt;
+      text-align: right;
+    }
+    table.items thead th.num {
+      text-align: left;
+    }
+    table.items tbody td {
+      padding: 6pt 7pt;
+      border-bottom: 0.75pt solid var(--line);
+      vertical-align: top;
+      font-size: 8.1pt;
+    }
+    table.items tbody tr:nth-child(even) td {
+      background-color: #fafafa;
+    }
+    .item-title {
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 1.5pt;
+    }
+    .item-desc {
+      font-size: 7.4pt;
+      color: var(--soft);
+    }
+    td.num {
+      text-align: left;
+      font-family: "IBM Plex Mono", "Noto Sans Arabic", monospace;
+      white-space: nowrap;
+      font-size: 7.9pt;
+    }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12pt;
+      margin-top: 4pt;
+      break-inside: avoid;
+    }
+    .totals-box {
+      width: 210pt;
+      border: 1pt solid var(--line);
+      border-radius: 6pt;
+      overflow: hidden;
+    }
+    .total-line {
+      display: flex;
+      justify-content: space-between;
+      padding: 4.5pt 9pt;
+      font-size: 8pt;
+      border-bottom: 0.75pt solid var(--line);
+    }
+    .total-line span.lbl {
+      color: var(--muted);
+    }
+    .total-line.grand {
+      background-color: #111827;
+      color: #ffffff;
+      font-size: 9.4pt;
+      font-weight: 700;
+      border-bottom: none;
+      padding: 6.5pt 9pt;
+    }
+    .total-line.grand span.lbl {
+      color: #fca5a5;
+    }
+    .total-line.sar-sub {
+      background-color: #fef2f2;
+      color: #991b1b;
+      font-size: 7.6pt;
+      font-weight: 700;
+      border-bottom: none;
+    }
+    .payment-card {
+      flex: 1;
+      display: flex;
+      gap: 10pt;
+      align-items: center;
+      border: 1pt solid var(--line);
+      border-radius: 6pt;
+      padding: 7.5pt 10pt;
+      background-color: var(--surface);
+    }
+    .qr-box {
+      padding: 3.5pt;
+      background-color: #ffffff;
+      border: 0.75pt solid #d1d5db;
+      border-radius: 4pt;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .qr-caption {
+      font-size: 6.2pt;
+      font-family: "IBM Plex Mono", monospace;
+      color: var(--soft);
+      margin-top: 2pt;
+    }
+    .bank-info h4 {
+      margin: 0 0 3pt 0;
+      font-size: 8pt;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .bank-info p {
+      margin: 0 0 2pt 0;
+      font-size: 7.3pt;
+      color: var(--muted);
+    }
+    .persian-note {
+      margin-top: 10pt;
+      padding: 7.5pt 11pt;
+      border-right: 3.5pt solid var(--crimson);
+      background-color: #fff5f5;
+      border-radius: 5pt 0 0 5pt;
+      font-size: 7.8pt;
+      color: #374151;
+      break-inside: avoid;
+    }
+    .persian-note strong {
+      color: #991b1b;
+    }
+    @media (max-width: 165mm) {
+      body { font-size: 8pt; }
+      .bismillah-bar { flex-direction: column; align-items: flex-start; gap: 3pt; }
+      .header { flex-direction: column; }
+      .invoice-meta { text-align: right; }
+      .meta-grid { grid-template-columns: 1fr; }
+      .summary-row { flex-direction: column; }
+      .totals-box { width: 100%; }
+      table.items thead th, table.items tbody td { padding: 5pt 5pt; font-size: 7.4pt; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 9.8pt; }
+      .totals-box { width: 245pt; }
+    }
+    @media (min-width: 340mm) {
+      body { font-size: 10.6pt; }
+      .totals-box { width: 270pt; }
+    }
+    @media (max-height: 225mm) {
+      .bismillah-bar { margin-bottom: 8pt; padding: 4pt 10pt; }
+      .header { margin-bottom: 9pt; }
+      .meta-grid { margin-bottom: 9pt; padding: 7pt 10pt; }
+      table.items tbody td { padding: 5pt 7pt; }
+      .persian-note { margin-top: 8pt; padding: 6pt 10pt; }
+    }
+  </style>
+</head>
+<body>
+  <div class="accent-bar"></div>
+
+  <div class="bismillah-bar">
+    <span class="bismillah-text">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>
+    <span class="hamdala-text">الحمد لله رب العالمين · السنة المالية ٢٠٢٦</span>
+  </div>
+
+  <div class="header">
+    <div class="brand-block">
+      <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+        <rect x="0" y="0" width="44" height="44" rx="9" fill="#111827"/>
+        <polygon points="22,6 26.5,14 35,14 29,21 32,30 22,25.5 12,30 15,21 9,14 17.5,14" fill="none" stroke="#ff4d5e" stroke-width="1.8"/>
+        <polygon points="22,11 31,22 22,33 13,22" fill="#c8102e" fill-opacity="0.88"/>
+        <circle cx="22" cy="22" r="3.2" fill="#ffffff"/>
+      </svg>
+      <div>
+        <h1 class="company-name">شركة النجم السحابي للأنظمة الإلكترونية</h1>
+        <p class="company-sub">الرياض · المملكة العربية السعودية · بوابة الفوترة الإلكترونية — bloodpdf.dev</p>
+      </div>
+    </div>
+    <div class="invoice-meta">
+      <div class="doc-label">فاتورة إلكترونية</div>
+      <div class="doc-id">INV-2026-0842 · ٢٠٢٦/١٢/٢٨</div>
+      <span class="status-badge">معتمدة · ZATCA Phase 2 ✓</span>
+    </div>
+  </div>
+
+  <div class="meta-grid">
+    <div class="meta-col">
+      <h3>بيانات المورد والنظام الآلي</h3>
+      <p><strong>شركة النجم السحابي للأنظمة — ذ.م.م</strong></p>
+      <p>طريق الملك فهد، حي العليا، الرياض 12214</p>
+      <p>الرقم الضريبي: <span class="mono">310482910400003</span></p>
+      <p>البريد الإلكتروني: <span class="mono">billing@bloodpdf.dev</span></p>
+    </div>
+    <div class="meta-col">
+      <h3>بيانات العميل ومرجع الطلب</h3>
+      <p><strong>مجموعة المدار الرقمي للتقنية المتقدمة</strong></p>
+      <p>مركز الملك عبدالله المالي، الرياض — المملكة العربية السعودية</p>
+      <p>مرجع العقد: <span class="mono">PO-KSA-2026-119</span> · تاريخ الاستحقاق: <span class="mono">2027-01-27</span></p>
+      <p>العملة والمرجع: <span class="mono">SAR 42,500.00</span> · بوابة <span class="mono">bloodpdf.dev</span></p>
+    </div>
+  </div>
+
+  <table class="items">
+    <thead>
+      <tr>
+        <th style="width:7%;">رقم</th>
+        <th style="width:45%;">البند والوصف التفصيلي</th>
+        <th class="num" style="width:12%;">الكمية</th>
+        <th class="num" style="width:18%;">سعر الوحدة</th>
+        <th class="num" style="width:18%;">الإجمالي</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono">٠١</td>
+        <td>
+          <div class="item-title">ترخيص محرك الطباعة الإلكترونية الآلي — SKU-WASM-01</div>
+          <div class="item-desc">رخصة مؤسسية لتوليد ملفات PDF 1.7 بحتمية كاملة وتشكيل عربي متكامل بدون استيراد خارجي.</div>
+        </td>
+        <td class="num">2</td>
+        <td class="num">SAR 10,500.00</td>
+        <td class="num">SAR 21,000.00</td>
+      </tr>
+      <tr>
+        <td class="mono">٠٢</td>
+        <td>
+          <div class="item-title">بوابة التكامل الآمن مع الفوترة الإلكترونية — SKU-ZATCA-02</div>
+          <div class="item-desc">ربط مباشر وتوقيع رقمي ورموز استجابة سريعة (QR) مع التحقق الفوري من الإجمال والضريبة.</div>
+        </td>
+        <td class="num">1</td>
+        <td class="num">SAR 9,800.00</td>
+        <td class="num">SAR 9,800.00</td>
+      </tr>
+      <tr>
+        <td class="mono">٠٣</td>
+        <td>
+          <div class="item-title">حزمة خطوط الطباعة العالمية والتوطين — SKU-I18N-03</div>
+          <div class="item-desc">دعم الخطوط العربية والفارسية والعبرية والآسيوية مع تثبيت الحركات (Harakat) وروابط لام-ألف.</div>
+        </td>
+        <td class="num">1</td>
+        <td class="num">SAR 6,156.52</td>
+        <td class="num">SAR 6,156.52</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="summary-row">
+    <div class="payment-card">
+      <div class="qr-box">
+        ${RTL_INVOICE_QR}
+        <div class="qr-caption">ZATCA TLV QR</div>
+      </div>
+      <div class="bank-info">
+        <h4>بيانات التحويل البنكي والتحقق الإلكتروني</h4>
+        <p><strong>البنك:</strong> مصرف الراجحي — الرياض · الفرع الرئيسي</p>
+        <p><strong>رقم الآيبان (IBAN):</strong> <span class="mono">SA44 2000 0001 2345 6789 1011</span></p>
+        <p><strong>المرجع المالي:</strong> <span class="mono">INV-2026-0842</span> · <span class="mono">billing@bloodpdf.dev</span></p>
+        <p><strong>التحقق الفوري:</strong> امسح رمز الاستجابة السريعة للتحقق عبر <span class="mono">bloodpdf.dev</span></p>
+      </div>
+    </div>
+
+    <div class="totals-box">
+      <div class="total-line">
+        <span class="lbl">المجموع قبل الضريبة</span>
+        <span class="mono">SAR 36,956.52</span>
+      </div>
+      <div class="total-line">
+        <span class="lbl">ضريبة القيمة المضافة (15%)</span>
+        <span class="mono">SAR 5,543.48</span>
+      </div>
+      <div class="total-line grand">
+        <span class="lbl">الإجمالي المستحق</span>
+        <span class="mono">SAR 42,500.00</span>
+      </div>
+      <div class="total-line sar-sub">
+        <span>إجمال الفاتورة للعام ٢٠٢٦</span>
+        <span class="mono">INV-2026-0842</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="persian-note">
+    <strong>یادداشت فارسی (Persian / Farsi RTL Support):</strong>
+    فاکتور الکترونیکی با پشتیبانی کامل از حروف پ چ ژ گ و اتصال هوشمند حروف فارسی و عربی در سال ۲۰۲۶.
+    این سند با موتور خالص <span class="mono">bloodpdf</span> بدون هیچ وابستگی خارجی تولید شده و متن آن با ترتیب منطقی کامل قابل جستجو و کپی است.
+  </div>
+</body>
+</html>`;
+
+// ============================================================================
+// PRESET 13 — Global World Scripts & Alphabets Specimen (14 Writing Systems)
+// ============================================================================
+const PRESET_WORLD_SCRIPTS_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Global World Scripts &amp; Alphabets Specimen — 14 Writing Systems</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 12mm 13mm 13mm 13mm;
+      @bottom-left {
+        content: "bloodpdf · Global Writing Systems Conformance (BiDi RTL · GSUB/GPOS · UAX #14 CJK)";
+        font-family: "IBM Plex Sans", sans-serif;
+        font-size: 7pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " / " counter(pages);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 7pt;
+        color: #475569;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Devanagari", "Noto Sans Thai", "Noto Sans Georgian", "Noto Sans Armenian", "Noto Sans CJK Subset", sans-serif;
+      font-size: 8.3pt;
+      line-height: 1.44;
+      color: #0f172a;
+    }
+    .hero {
+      background: linear-gradient(120deg, #09090d 0%, #4c0519 52%, #9f1239 100%);
+      color: #ffffff;
+      border-radius: 8pt;
+      padding: 11pt 14pt;
+      margin-bottom: 10pt;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10pt;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: 13.5pt;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 2.5pt 0 0 0;
+      font-size: 7.6pt;
+      color: #fecdd3;
+    }
+    .hero-pill {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 7.4pt;
+      font-weight: 700;
+      padding: 4pt 8pt;
+      border-radius: 5pt;
+      background: rgba(255, 255, 255, 0.12);
+      border: 0.75pt solid rgba(254, 205, 211, 0.35);
+      color: #ffe4e6;
+      white-space: nowrap;
+      text-align: right;
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1.25pt solid #111827;
+      padding-bottom: 2.5pt;
+      margin: 9pt 0 6pt 0;
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 8.8pt;
+      font-weight: 700;
+      color: #9f1239;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .sec-head span {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 6.9pt;
+      color: #64748b;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 7pt;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7pt;
+    }
+    .card {
+      border: 0.75pt solid #cbd5e1;
+      border-radius: 5.5pt;
+      padding: 7pt 9pt;
+      background: #f8fafc;
+      break-inside: avoid;
+    }
+    .card-rtl {
+      border-right: 3pt solid #c8102e;
+      background: #fffafb;
+    }
+    .card-cjk {
+      border-left: 3pt solid #111827;
+      background: #ffffff;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 3.5pt;
+      gap: 4pt;
+    }
+    .card-name {
+      font-size: 7.9pt;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .card-tag {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 6.5pt;
+      color: #be123c;
+      background: #ffe4e6;
+      padding: 1pt 4.5pt;
+      border-radius: 3pt;
+      white-space: nowrap;
+    }
+    .sample {
+      margin: 0;
+      font-size: 8.1pt;
+      line-height: 1.48;
+      color: #1e293b;
+    }
+    .sample-ar {
+      font-family: "Noto Sans Arabic", "IBM Plex Sans", sans-serif;
+      font-size: 8.8pt;
+      line-height: 1.65;
+    }
+    .sample-he {
+      font-family: "Noto Sans Hebrew", "IBM Plex Sans", sans-serif;
+      font-size: 8.8pt;
+      line-height: 1.55;
+    }
+    .sample-ka {
+      font-family: "Noto Sans Georgian", "IBM Plex Sans", sans-serif;
+    }
+    .sample-hy {
+      font-family: "Noto Sans Armenian", "IBM Plex Sans", sans-serif;
+    }
+    .sample-hi {
+      font-family: "Noto Sans Devanagari", "IBM Plex Sans", sans-serif;
+      font-size: 8.6pt;
+      line-height: 1.55;
+    }
+    .sample-th {
+      font-family: "Noto Sans Thai", "IBM Plex Sans", sans-serif;
+      font-size: 8.6pt;
+      line-height: 1.58;
+    }
+    .sample-cjk {
+      font-family: "Noto Sans CJK Subset", "IBM Plex Sans", sans-serif;
+      font-size: 8.1pt;
+      line-height: 1.55;
+    }
+    .currency-strip {
+      margin-top: 9pt;
+      padding: 8pt 11pt;
+      border-radius: 6pt;
+      background: #111827;
+      color: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10pt;
+      break-inside: avoid;
+    }
+    .currency-label {
+      font-size: 7.4pt;
+      font-weight: 700;
+      color: #fda4af;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .currency-glyphs {
+      font-family: "IBM Plex Sans", sans-serif;
+      font-size: 11.5pt;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #ffffff;
+    }
+    .currency-codes {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 6.8pt;
+      color: #cbd5e1;
+      text-align: right;
+    }
+    @media (max-width: 165mm) {
+      body { font-size: 7.6pt; }
+      .hero { flex-direction: column; align-items: flex-start; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .currency-strip { flex-direction: column; align-items: flex-start; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 9pt; }
+      .sample { font-size: 8.8pt; }
+    }
+    @media (min-width: 340mm) {
+      body { font-size: 9.8pt; }
+      .sample { font-size: 9.5pt; }
+    }
+    @media (max-height: 225mm) {
+      .hero { padding: 8pt 12pt; margin-bottom: 7pt; }
+      .sec-head { margin: 6pt 0 4pt 0; }
+      .card { padding: 5.5pt 7.5pt; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div>
+      <h1>Global World Scripts &amp; Alphabets Specimen</h1>
+      <p>14 Writing Systems · BiDi RTL &amp; Contextual Arabic Shaping · OpenType GPOS Marks · UAX #14 CJK Line-Breaking</p>
+    </div>
+    <div class="hero-pill">14 ALPHABETS · PDF 1.7<br>0 HOST IMPORTS · UTF-8</div>
+  </div>
+
+  <!-- 1. RTL SCRIPTS -->
+  <div class="sec-head">
+    <h2>1. Right-to-Left Scripts (BiDi · GSUB Shaping · Harakat &amp; Niqqud)</h2>
+    <span>AR · FA · HE</span>
+  </div>
+  <div class="grid-3">
+    <div class="card card-rtl">
+      <div class="card-top">
+        <span class="card-name">Arabic (العربية)</span>
+        <span class="card-tag">RTL · GSUB</span>
+      </div>
+      <p class="sample sample-ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — الفاتورة الإلكترونية والنظام الآلي للطباعة الحتمية · INV-2026 (٢٠٢٦).</p>
+    </div>
+    <div class="card card-rtl">
+      <div class="card-top">
+        <span class="card-name">Persian (فارسی)</span>
+        <span class="card-tag">RTL · پ چ ژ گ</span>
+      </div>
+      <p class="sample sample-ar" dir="rtl">فاکتور الکترونیکی با پشتیبانی کامل از حروف پ، چ، ژ، گ و اتصال ک/ی برای چاپ دقیق اسناد (۲۰۲۶).</p>
+    </div>
+    <div class="card card-rtl">
+      <div class="card-top">
+        <span class="card-name">Hebrew (עברית)</span>
+        <span class="card-tag">RTL · Niqqud</span>
+      </div>
+      <p class="sample sample-he" dir="rtl">שָׁלוֹם עוֹלָם! מָנוֹעַ PDF 1.7 מַהִיר וְדֶטֶרְמִינִיסְטִי — גרסה 2026, סה״כ ₪14,850.00.</p>
+    </div>
+  </div>
+
+  <!-- 2. EUROPEAN & EURASIAN -->
+  <div class="sec-head">
+    <h2>2. European &amp; Eurasian Alphabets</h2>
+    <span>TR · VI · EL · RU/UK · KA · HY</span>
+  </div>
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Turkish &amp; Extended Latin</span>
+        <span class="card-tag">TR · EU</span>
+      </div>
+      <p class="sample">Pijamalı hasta yağız şoföre çabucak güvendi: <strong>ğüşiöçĞÜŞİÖÇ</strong> · ÄÖÜß · ÉÈÊÇ · ŁŻŹĆŚ · ₺ €.</p>
+    </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Vietnamese (Tiếng Việt)</span>
+        <span class="card-tag">Chữ Quốc ngữ</span>
+      </div>
+      <p class="sample">Tiếng Việt — Chữ Quốc ngữ: Tôi có thể ăn thủy tinh mà không hại gì. Đầy đủ thanh điệu (ă â đ ê ô ơ ư).</p>
+    </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Greek (Ελληνικά)</span>
+        <span class="card-tag">EL · Poly-Acc</span>
+      </div>
+      <p class="sample">Ελληνικά — Ξεσκεπάζω την ψυχοφθόρα βδελυγμία. Πλήρης υποστήριξη ελληνικού αλφαβήτου και τόνων (Ω α β γ).</p>
+    </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Cyrillic (Русский &amp; Українська)</span>
+        <span class="card-tag">RU · UK</span>
+      </div>
+      <p class="sample">Съешь ещё этих мягких французских булок, да выпей же чаю. Українська абетка: Її Єє Ґґ Іі.</p>
+    </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Georgian (ქართული)</span>
+        <span class="card-tag">KA · Mkhedruli</span>
+      </div>
+      <p class="sample sample-ka">ქართული — ბეჭდვის სწრაფი და ზუსტი სისტემა PDF 1.7 ფორმატში, სრული უნიკოდის მხარდაჭერით.</p>
+    </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Armenian (Հայերեն)</span>
+        <span class="card-tag">HY · U+0530</span>
+      </div>
+      <p class="sample sample-hy">Հայերեն — Այբուբենի ամբողջական աջակցություն PDF 1.7 փաստաթղթերի ստեղծման համար՝ արագ և ճշգրիտ։</p>
+    </div>
+  </div>
+
+  <!-- 3. EAST ASIAN (CJK UAX #14 WRAPPING) -->
+  <div class="sec-head">
+    <h2>3. East Asian CJK Scripts (UAX #14 Line-Breaking &amp; Kinsoku Shori)</h2>
+    <span>JA · ZH-Hans/Hant · KO</span>
+  </div>
+  <div class="grid-3">
+    <div class="card card-cjk">
+      <div class="card-top">
+        <span class="card-name">Japanese (日本語)</span>
+        <span class="card-tag">漢字・かな</span>
+      </div>
+      <p class="sample sample-cjk">日本語（漢字・ひらがな・カタカナ）の組版テストです。純粋なBlood言語で書かれたbloodpdfエンジンは、外部インポートゼロのWebAssemblyとしてブラウザ上で高速に動作し、UAX #14禁則処理に従って美しい改行とPDF 1.7出力を実現します。</p>
+    </div>
+    <div class="card card-cjk">
+      <div class="card-top">
+        <span class="card-name">Chinese (简/繁中文)</span>
+        <span class="card-tag">ZH · UAX #14</span>
+      </div>
+      <p class="sample sample-cjk">简体中文与繁體中文排版测试：本引擎采用纯Blood语言编写，零外部导入且支持确定性PDF 1.7输出。系统遵循UAX #14标准自动换行，确保标点符号（。、，！？）不会出现在行首，适用于全球电子发票与技術文檔。</p>
+    </div>
+    <div class="card card-cjk">
+      <div class="card-top">
+        <span class="card-name">Korean (한국어 한글)</span>
+        <span class="card-tag">KO · Hangul</span>
+      </div>
+      <p class="sample sample-cjk">한국어 한글 조판 테스트입니다. 순수 Blood 언어로 작성된 bloodpdf 엔진은 외부 임포트 없는 WebAssembly 환경에서 결정론적인 PDF 1.7 문서를 밀리초 단위로 생성하며, 긴 문단도 자연스럽게 줄바꿈됩니다.</p>
+    </div>
+  </div>
+
+  <!-- 4. SOUTH & SOUTHEAST ASIAN (GPOS MARKS) -->
+  <div class="sec-head">
+    <h2>4. South &amp; Southeast Asian Scripts (OpenType GPOS Combining Marks)</h2>
+    <span>HI · TH</span>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Devanagari / Hindi (हिन्दी — देवनागरी)</span>
+        <span class="card-tag">HI · GPOS</span>
+      </div>
+      <p class="sample sample-hi">हिन्दी (देवनागरी) — भारत की प्रमुख लिपि। शुद्ध Blood भाषा में निर्मित तेज़ और सटीक PDF 1.7 इंजन, मात्राओं और संयुक्ताक्षरों के समर्थन सहित।</p>
+    </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="card-name">Thai (ภาษาไทย)</span>
+        <span class="card-tag">TH · Tone Marks</span>
+      </div>
+      <p class="sample sample-th">ภาษาไทย — การจัดวางสระและวรรณยุกต์ด้วย OpenType GPOS อย่างแม่นยำ สร้างเอกสาร PDF 1.7 ที่รวดเร็วและปลอดภัยในเบราว์เซอร์</p>
+    </div>
+  </div>
+
+  <!-- 5. GLOBAL CURRENCY & TECHNICAL SYMBOL STRIP -->
+  <div class="currency-strip">
+    <div>
+      <div class="currency-label">Global Currency &amp; Technical Symbols</div>
+      <div class="currency-glyphs">₺  €  £  ¥  ₩  ₹  ₪  ₽  ₿  —  •  ✓</div>
+    </div>
+    <div class="currency-codes">
+      TRY · EUR · GBP · JPY · KRW<br>
+      INR · ILS · RUB · BTC · UTF-8
+    </div>
+  </div>
+</body>
+</html>`;
+
 export const PRESETS = [
   {
     id: 'invoice',
@@ -3394,6 +4213,28 @@ export const PRESETS = [
       if (!this._cached) this._cached = generateStress50Html(4300, '100+ PAGE');
       return this._cached;
     },
+  },
+  {
+    id: 'rtl-arabic',
+    index: 12,
+    name: 'Arabic & Persian RTL Invoice',
+    shortName: 'فاتورة RTL',
+    tag: 'AR/FA · BiDi · Harakat',
+    description: 'Full dir="rtl" Arabic & Persian commercial e-invoice with harakat, Lam-Alef ligatures, mixed LTR SKUs/IBAN, Arabic-Indic digits & ZATCA QR.',
+    pageSize: 'A4',
+    landscape: false,
+    html: PRESET_RTL_ARABIC_HTML,
+  },
+  {
+    id: 'world-scripts',
+    index: 13,
+    name: 'Global World Scripts (14 Alphabets)',
+    shortName: 'World Scripts',
+    tag: '14 Scripts · CJK · RTL',
+    description: 'Typography conformance specimen covering 14 writing systems: Arabic, Persian, Hebrew, Turkish, Vietnamese, Greek, Cyrillic, Georgian, Armenian, Japanese, Chinese, Korean, Hindi & Thai.',
+    pageSize: 'A4',
+    landscape: false,
+    html: PRESET_WORLD_SCRIPTS_HTML,
   },
 ];
 

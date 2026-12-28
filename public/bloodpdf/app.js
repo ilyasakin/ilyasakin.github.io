@@ -2,8 +2,10 @@
  * bloodpdf v1.0.0 — Live Web Studio Controller.
  *
  * Boots `bloodpdf.wasm` (verified 0 host imports), loads bundled SIL OFL 1.1
- * IBM Plex Sans & Mono UTF-8 fonts once onto the engine handle, and renders
- * any of the 6 presets or user-edited HTML/CSS to deterministic PDF 1.7 live.
+ * IBM Plex Sans & Mono UTF-8 fonts once onto the engine handle, lazy-loads
+ * compact SIL OFL 1.1 Noto Sans script fonts on demand whenever RTL or
+ * non-Latin world scripts are detected, and renders any of the 13 presets or
+ * user-edited HTML/CSS to deterministic PDF 1.7 live.
  */
 import { mountCrimsonFluid } from './crimson-fluid.js';
 import { PRESETS, getPresetById } from './presets.js';
@@ -15,6 +17,70 @@ const BUNDLED_FONTS = [
   { family: 'IBM Plex Sans', weight: 400, style: 'italic', url: './fonts/IBMPlexSans-Italic.ttf' },
   { family: 'IBM Plex Mono', weight: 400, style: 'normal', url: './fonts/IBMPlexMono-Regular.ttf' },
   { family: 'IBM Plex Mono', weight: 700, style: 'normal', url: './fonts/IBMPlexMono-Bold.ttf' },
+];
+
+// Compact SIL OFL 1.1 script fonts lazy-loaded & cached on demand when matching
+// Unicode ranges appear in the active preset or user-edited HTML/CSS.
+// (IBM Plex Sans already covers Latin, Turkish, Vietnamese, Greek & Cyrillic.)
+const LAZY_SCRIPT_FONTS = [
+  {
+    id: 'arabic',
+    label: 'Arabic',
+    pattern: /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/,
+    faces: [
+      { family: 'Noto Sans Arabic', weight: 400, style: 'normal', url: './fonts/NotoSansArabic-Regular.ttf' },
+      { family: 'Noto Sans Arabic', weight: 700, style: 'normal', url: './fonts/NotoSansArabic-Bold.ttf' },
+    ],
+  },
+  {
+    id: 'hebrew',
+    label: 'Hebrew',
+    pattern: /[\u0590-\u05FF\uFB1D-\uFB4F]/,
+    faces: [
+      { family: 'Noto Sans Hebrew', weight: 400, style: 'normal', url: './fonts/NotoSansHebrew-Regular.ttf' },
+      { family: 'Noto Sans Hebrew', weight: 700, style: 'normal', url: './fonts/NotoSansHebrew-Bold.ttf' },
+    ],
+  },
+  {
+    id: 'devanagari',
+    label: 'Devanagari',
+    pattern: /[\u0900-\u097F\uA8E0-\uA8FF]/,
+    faces: [
+      { family: 'Noto Sans Devanagari', weight: 400, style: 'normal', url: './fonts/NotoSansDevanagari-Regular.ttf' },
+    ],
+  },
+  {
+    id: 'thai',
+    label: 'Thai',
+    pattern: /[\u0E00-\u0E7F]/,
+    faces: [
+      { family: 'Noto Sans Thai', weight: 400, style: 'normal', url: './fonts/NotoSansThai-Regular.ttf' },
+    ],
+  },
+  {
+    id: 'georgian',
+    label: 'Georgian',
+    pattern: /[\u10A0-\u10FF\u1C90-\u1CBF\u2D00-\u2D2F]/,
+    faces: [
+      { family: 'Noto Sans Georgian', weight: 400, style: 'normal', url: './fonts/NotoSansGeorgian-Regular.ttf' },
+    ],
+  },
+  {
+    id: 'armenian',
+    label: 'Armenian',
+    pattern: /[\u0530-\u058F\uFB13-\uFB17]/,
+    faces: [
+      { family: 'Noto Sans Armenian', weight: 400, style: 'normal', url: './fonts/NotoSansArmenian-Regular.ttf' },
+    ],
+  },
+  {
+    id: 'cjk',
+    label: 'CJK',
+    pattern: /[\u3000-\u30FF\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF01-\uFF60]/,
+    faces: [
+      { family: 'Noto Sans CJK Subset', weight: 400, style: 'normal', url: './fonts/NotoSansCJK-Subset.ttf' },
+    ],
+  },
 ];
 
 // DOM elements
@@ -89,6 +155,8 @@ const state = {
   stopFluid: null,
   debounceTimer: null,
   registeredFonts: 0,
+  loadedScriptGroups: new Set(),
+  loadingScriptPromises: new Map(),
 };
 
 function fmtKb(bytes) {
@@ -198,6 +266,70 @@ function updateInspector(pdf, warnings, shaHex) {
   els.inspRaw.textContent = `${headSlice.replace(/[^\x20-\x7e\r\n]/g, '.')}\n\n[ ... ${pdf.byteLength.toLocaleString()} bytes total ... ]\n\n${tailSlice.replace(/[^\x20-\x7e\r\n]/g, '.')}`;
 }
 
+function updateFontsBadge(loadingLabels = null) {
+  if (loadingLabels && loadingLabels.length > 0) {
+    els.fontsBadge.textContent = `Loading fonts: ${loadingLabels.join(', ')}…`;
+    els.fontsBadge.classList.remove('badge-ok');
+    els.fontsBadge.classList.add('badge-neutral');
+    return;
+  }
+  const extraCount = state.loadedScriptGroups.size;
+  if (extraCount === 0) {
+    els.fontsBadge.textContent = `UTF-8 TTF: IBM Plex (${state.registeredFonts} faces)`;
+  } else if (extraCount <= 2) {
+    const labels = LAZY_SCRIPT_FONTS
+      .filter((g) => state.loadedScriptGroups.has(g.id))
+      .map((g) => g.label)
+      .join(' + ');
+    els.fontsBadge.textContent = `UTF-8 TTF: IBM Plex + ${labels} (${state.registeredFonts} faces)`;
+  } else {
+    els.fontsBadge.textContent = `UTF-8 TTF: IBM Plex + ${extraCount} scripts (${state.registeredFonts} faces)`;
+  }
+  els.fontsBadge.classList.remove('badge-neutral');
+  els.fontsBadge.classList.add('badge-ok');
+}
+
+async function ensureScriptFontsForText(engine, sourceText) {
+  const needed = LAZY_SCRIPT_FONTS.filter(
+    (g) => !state.loadedScriptGroups.has(g.id) && g.pattern.test(sourceText)
+  );
+  if (needed.length === 0) return;
+
+  updateFontsBadge(needed.map((g) => g.label));
+  await Promise.all(
+    needed.map((group) => {
+      if (state.loadingScriptPromises.has(group.id)) {
+        return state.loadingScriptPromises.get(group.id);
+      }
+      const promise = (async () => {
+        const fetched = await Promise.all(
+          group.faces.map(async (f) => {
+            const resp = await fetch(f.url);
+            if (!resp.ok) throw new Error(`Failed to fetch font ${f.url} (HTTP ${resp.status})`);
+            const bytes = new Uint8Array(await resp.arrayBuffer());
+            return { ...f, data: bytes };
+          })
+        );
+        for (const font of fetched) {
+          engine.registerFont({
+            family: font.family,
+            weight: font.weight,
+            style: font.style,
+            data: font.data,
+          });
+          state.registeredFonts += 1;
+        }
+        state.loadedScriptGroups.add(group.id);
+      })().finally(() => {
+        state.loadingScriptPromises.delete(group.id);
+      });
+      state.loadingScriptPromises.set(group.id, promise);
+      return promise;
+    })
+  );
+  updateFontsBadge();
+}
+
 async function renderNow() {
   if (!state.engine) return;
   showError('');
@@ -206,6 +338,7 @@ async function renderNow() {
   const options = getRenderOptions();
 
   try {
+    await ensureScriptFontsForText(state.engine, `${html}\n${options.css || ''}`);
     const res = state.engine.renderDetailed(html, options);
     state.lastResult = res;
 
@@ -385,9 +518,7 @@ async function loadBundledFonts(engine) {
     });
   }
   state.registeredFonts = loaded.length;
-  els.fontsBadge.textContent = `UTF-8 TTF: IBM Plex (${loaded.length} faces)`;
-  els.fontsBadge.classList.remove('badge-neutral');
-  els.fontsBadge.classList.add('badge-ok');
+  updateFontsBadge();
 }
 
 async function boot() {
@@ -457,6 +588,7 @@ window.__bloodpdfStudio = {
     ready: state.ready,
     activePresetId: state.activePresetId,
     registeredFonts: state.registeredFonts,
+    loadedScriptGroups: Array.from(state.loadedScriptGroups),
     wasmBytes: state.engine ? state.engine.wasmBytesLength : 0,
     importsCount: state.engine ? state.engine.imports.length : -1,
     lastSha256: state.lastSha256,

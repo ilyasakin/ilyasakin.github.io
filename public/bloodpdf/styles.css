@@ -399,6 +399,17 @@ kbd {
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 77, 94, 0.35) transparent;
+}
+
+.preset-bar::-webkit-scrollbar {
+  height: 5px;
+}
+
+.preset-bar::-webkit-scrollbar-thumb {
+  background: rgba(255, 77, 94, 0.35);
+  border-radius: 999px;
 }
 
 .preset-bar-label {
