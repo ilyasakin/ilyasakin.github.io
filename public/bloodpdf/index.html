@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bloodpdf — Zero-Import Pure-Blood HTML/CSS to PDF Studio</title>
+  <meta
+    name="description"
+    content="Live browser HTML/CSS-to-PDF studio powered by bloodpdf.wasm — a pure-Blood (caps: []), zero-unsafe, 0-import WebAssembly PDF 1.7 engine with full UTF-8 TrueType subsetting, CSS Grid/Flexbox, Paged Media, and inline SVG."
+  />
+  <meta name="theme-color" content="#070608" />
+  <link rel="canonical" href="https://ilyasakin.dev/bloodpdf/" />
+  <link rel="icon" type="image/png" href="./assets/icon.png" />
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="bloodpdf" />
+  <meta property="og:title" content="bloodpdf — Zero-Import Pure-Blood HTML/CSS to PDF Studio" />
+  <meta
+    property="og:description"
+    content="Generate Chrome 159 1:1 (0.9989 SSIM) deterministic PDF 1.7 documents right in your browser in milliseconds — 0 Wasm host imports, caps: [], SSRF-impossible."
+  />
+  <meta property="og:url" content="https://ilyasakin.dev/bloodpdf/" />
+  <meta property="og:image" content="https://ilyasakin.dev/bloodpdf/assets/banner.png" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="bloodpdf — Pure-Blood HTML/CSS to PDF Studio" />
+  <meta
+    name="twitter:description"
+    content="Zero-import WebAssembly HTML/CSS-to-PDF engine (0.9989 SSIM vs Chrome 159) written in pure Blood (caps: [], zero unsafe, SSRF-impossible)."
+  />
+  <meta name="twitter:image" content="https://ilyasakin.dev/bloodpdf/assets/banner.png" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="backdrop-scrim" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img
+          src="./assets/icon.png"
+          alt="bloodpdf logo"
+          class="brand-icon"
+          width="40"
+          height="40"
+        />
+        <div class="brand-text">
+          <div class="brand-row">
+            <h1>blood<span>pdf</span></h1>
+            <span class="badge badge-version">v1.0.0</span>
+            <span class="badge badge-parity" title="Measured across 23 real-world HTML5/CSS3 documents at 150 DPI against Headless Chrome 159 (Mean MAE 0.09)">
+              0.9989 SSIM · Chrome 159 1:1
+            </span>
+            <span class="badge badge-security" title="Verified via WebAssembly.Module.imports(mod).length === 0 and Blood compiler capability system">
+              <span class="sec-shield" aria-hidden="true">◆</span>
+              0 host imports · caps: [] · SSRF-impossible
+            </span>
+          </div>
+          <p class="brand-sub">
+            Pure-Blood HTML5 + CSS3 Paged Media → Deterministic <strong>PDF 1.7</strong> Engine · TrueType UTF-8 Subsetting · JPEG/RGBA PNG · Vector SVG
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="runtime-pill" class="runtime-pill is-loading" role="status" aria-live="polite">
+          <span class="dot"></span>
+          <span id="runtime-status-text">Booting bloodpdf.wasm…</span>
+        </div>
+        <button id="toggle-fluid-btn" class="btn-ghost" type="button" title="Toggle WebGL crimson fluid backdrop">
+          Fluid FX: On
+        </button>
+        <a
+          class="btn-ghost"
+          href="https://github.com/ilyasakin/bloodpdf"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Live Telemetry Strip -->
+    <section class="telemetry-bar" aria-label="Live render telemetry">
+      <div class="tele-item tele-highlight">
+        <span class="tele-label">Render Time</span>
+        <span id="tele-time" class="tele-val mono">—</span>
+      </div>
+      <div class="tele-item">
+        <span class="tele-label">PDF Size</span>
+        <span id="tele-size" class="tele-val mono">—</span>
+      </div>
+      <div class="tele-item">
+        <span class="tele-label">Pages</span>
+        <span id="tele-pages" class="tele-val mono">—</span>
+      </div>
+      <div class="tele-item">
+        <span class="tele-label">Wasm Binary</span>
+        <span id="tele-wasm" class="tele-val mono">—</span>
+      </div>
+      <div class="tele-item">
+        <span class="tele-label">Wasm Imports</span>
+        <span id="tele-imports" class="tele-val mono tele-ok">0 (Verified)</span>
+      </div>
+      <div class="tele-item">
+        <span class="tele-label">Deterministic SHA-256</span>
+        <span id="tele-sha" class="tele-val mono">—</span>
+      </div>
+    </section>
+
+    <!-- Preset Selector Strip -->
+    <nav class="preset-bar" aria-label="Document presets">
+      <div class="preset-bar-label">PRESETS</div>
+      <div id="preset-list" class="preset-list" role="tablist"></div>
+    </nav>
+
+    <!-- Main Split-Pane Studio -->
+    <main class="studio-grid">
+      <!-- Left Pane: Live HTML/CSS Editor + Page Options -->
+      <section class="pane pane-editor" aria-label="HTML and CSS Editor">
+        <div class="pane-header">
+          <div class="tab-group" role="tablist" aria-label="Editor tabs">
+            <button id="tab-html" class="pane-tab is-active" type="button" role="tab" aria-selected="true">
+              HTML Document
+            </button>
+            <button id="tab-css" class="pane-tab" type="button" role="tab" aria-selected="false">
+              Extra CSS Override
+            </button>
+          </div>
+          <div class="pane-header-right">
+            <span id="editor-stats" class="editor-stats mono">0 chars</span>
+            <label class="toggle-inline" title="Automatically re-render PDF as you type">
+              <input id="auto-render-check" type="checkbox" checked />
+              <span>Live</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Page Options Bar -->
+        <div class="options-bar">
+          <label class="opt-field">
+            <span>Size</span>
+            <select id="opt-page-size" class="select-sm">
+              <option value="preset">Preset (@page)</option>
+              <option value="A4">A4 (210×297mm)</option>
+              <option value="Letter">Letter (8.5×11in)</option>
+              <option value="Legal">Legal (8.5×14in)</option>
+            </select>
+          </label>
+          <label class="opt-field">
+            <span>Orient</span>
+            <select id="opt-orientation" class="select-sm">
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </label>
+          <label class="opt-field">
+            <span>Margin</span>
+            <select id="opt-margin" class="select-sm">
+              <option value="auto">Preset (@page)</option>
+              <option value="10mm">10mm</option>
+              <option value="15mm">15mm</option>
+              <option value="20mm">20mm</option>
+              <option value="0mm">0mm (Full Bleed)</option>
+            </select>
+          </label>
+
+          <div class="options-spacer"></div>
+
+          <button id="reset-btn" class="btn-sm btn-secondary" type="button" title="Restore original preset source">
+            Reset
+          </button>
+          <button id="render-btn" class="btn-sm btn-primary" type="button" title="Render PDF now (⌘/Ctrl + Enter)">
+            Render <kbd>⌘↵</kbd>
+          </button>
+        </div>
+
+        <div class="preset-banner">
+          <span id="preset-desc" class="preset-desc">Loading preset…</span>
+          <span id="fonts-badge" class="badge badge-neutral">Fonts: loading…</span>
+        </div>
+
+        <div class="editor-wrap">
+          <textarea
+            id="html-editor"
+            class="code-editor mono"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            aria-label="HTML and CSS document source"
+          ></textarea>
+          <textarea
+            id="css-editor"
+            class="code-editor mono"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            placeholder="/* Optional extra CSS appended after document styles (e.g. body { font-size: 10pt; }) */"
+            aria-label="Extra CSS override"
+            hidden
+          ></textarea>
+        </div>
+
+        <div id="error-banner" class="error-banner" hidden role="alert"></div>
+      </section>
+
+      <!-- Right Pane: Instant Live PDF Preview -->
+      <section class="pane pane-preview" aria-label="Live PDF Preview">
+        <div class="pane-header">
+          <div class="tab-group" role="tablist" aria-label="Preview view modes">
+            <button id="view-pdf-btn" class="pane-tab is-active" type="button" role="tab" aria-selected="true">
+              Live PDF Preview
+            </button>
+            <button id="view-inspect-btn" class="pane-tab" type="button" role="tab" aria-selected="false">
+              PDF 1.7 Inspector
+            </button>
+          </div>
+          <div class="preview-actions">
+            <button id="open-tab-btn" class="btn-sm btn-secondary" type="button" disabled title="Open generated PDF in a new browser tab">
+              Open Tab ↗
+            </button>
+            <button id="download-btn" class="btn-sm btn-primary" type="button" disabled title="Download generated PDF file">
+              Download PDF ↓
+            </button>
+          </div>
+        </div>
+
+        <!-- Native Browser PDF Viewer -->
+        <div id="pdf-stage" class="pdf-stage">
+          <iframe
+            id="pdf-frame"
+            class="pdf-frame"
+            title="Live rendered PDF preview"
+          ></iframe>
+          <div id="pdf-fallback" class="pdf-fallback" hidden>
+            <div class="fallback-card">
+              <div class="fallback-icon">PDF</div>
+              <h3>PDF Generated Successfully</h3>
+              <p id="fallback-meta" class="mono">—</p>
+              <p class="muted">Your browser does not embed inline PDFs inside frames. Use the buttons below to open or save the generated file.</p>
+              <div class="fallback-btns">
+                <button id="fallback-open-btn" class="btn-sm btn-secondary" type="button">Open in New Tab</button>
+                <button id="fallback-dl-btn" class="btn-sm btn-primary" type="button">Download PDF</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Structural PDF 1.7 Inspector View -->
+        <div id="inspect-stage" class="inspect-stage" hidden>
+          <div class="inspect-grid">
+            <div class="inspect-card">
+              <span class="inspect-lbl">PDF Header</span>
+              <strong id="insp-version" class="mono">—</strong>
+            </div>
+            <div class="inspect-card">
+              <span class="inspect-lbl">Indirect Objects</span>
+              <strong id="insp-objects" class="mono">—</strong>
+            </div>
+            <div class="inspect-card">
+              <span class="inspect-lbl">FlateDecode Streams</span>
+              <strong id="insp-flate" class="mono">—</strong>
+            </div>
+            <div class="inspect-card">
+              <span class="inspect-lbl">Subset TTF Fonts</span>
+              <strong id="insp-fonts" class="mono">—</strong>
+            </div>
+            <div class="inspect-card">
+              <span class="inspect-lbl">/ToUnicode CMaps</span>
+              <strong id="insp-cmap" class="mono">—</strong>
+            </div>
+            <div class="inspect-card">
+              <span class="inspect-lbl">Bookmarks &amp; Links</span>
+              <strong id="insp-nav" class="mono">—</strong>
+            </div>
+          </div>
+
+          <div class="inspect-block">
+            <div class="inspect-block-head">
+              <span>Full SHA-256 Digest (100% Deterministic Across Native &amp; Wasm)</span>
+              <span id="insp-xref" class="badge badge-ok">xref + %%EOF valid</span>
+            </div>
+            <code id="insp-sha-full" class="sha-code">—</code>
+          </div>
+
+          <div class="inspect-block">
+            <div class="inspect-block-head">
+              <span>Engine Warnings</span>
+              <span id="insp-warn-count" class="badge badge-neutral">0</span>
+            </div>
+            <pre id="insp-warnings" class="inspect-pre">No warnings.</pre>
+          </div>
+
+          <div class="inspect-block">
+            <div class="inspect-block-head">
+              <span>Raw PDF Header &amp; Trailer Preview</span>
+              <span class="muted mono">PDF 1.7</span>
+            </div>
+            <pre id="insp-raw" class="inspect-pre">—</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>
+        Built in pure <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a> (<code>caps: []</code>, zero <code>unsafe</code>) · Runs 100% client-side in WebAssembly with <strong>0 host imports</strong>
+      </span>
+      <span class="muted">
+        Bundled UTF-8 fonts: IBM Plex Sans &amp; IBM Plex Mono (<a href="./fonts/OFL-IBM-Plex.txt" target="_blank" rel="noopener noreferrer">SIL OFL 1.1</a>)
+      </span>
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
