@@ -368,6 +368,48 @@ const PRESET_INVOICE_HTML = `<!doctype html>
       font-size: 7.6pt;
       color: var(--soft);
     }
+    @media (max-width: 195mm) {
+      .totals-box { width: 170pt; }
+      .summary-row { gap: 10pt; }
+      table.items thead th, table.items tbody td { padding: 6pt 5.5pt; font-size: 7.8pt; }
+    }
+    @media (max-width: 165mm) {
+      body { font-size: 8.1pt; }
+      .header { flex-direction: column; gap: 8pt; }
+      .invoice-meta { text-align: left; }
+      .doc-label { font-size: 13.5pt; }
+      .company-name { font-size: 11.5pt; }
+      .meta-grid { grid-template-columns: 1fr; gap: 7pt; padding: 8pt 10pt; }
+      table.items thead th { font-size: 6.7pt; padding: 5pt 4pt; }
+      table.items tbody td { font-size: 7.3pt; padding: 5.5pt 4pt; }
+      .summary-row { flex-direction: column; gap: 10pt; }
+      .totals-box { width: 100%; }
+      .payment-card { width: 100%; }
+      .sig-strip { flex-direction: column; gap: 3pt; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 10pt; }
+      .totals-box { width: 240pt; }
+      .meta-grid { gap: 16pt; padding: 13pt 16pt; }
+    }
+    @media (min-width: 340mm) {
+      body { font-size: 10.6pt; }
+      .totals-box { width: 270pt; }
+    }
+    @media (max-height: 225mm) {
+      .accent-bar { margin-bottom: 8pt; }
+      .header { margin-bottom: 8pt; }
+      .meta-grid { margin-bottom: 8pt; padding: 7pt 10pt; }
+      table.items { margin-bottom: 7pt; }
+      table.items thead th { padding: 5.5pt 7pt; }
+      table.items tbody td { padding: 4.5pt 7pt; }
+      .summary-row { margin-top: 5pt; }
+      .payment-card { padding: 7pt 10pt; }
+      .total-line { padding: 4.5pt 9pt; }
+      .total-line.grand { padding: 6.5pt 9pt; }
+      .notes-box { margin-top: 7pt; padding: 6.5pt 10pt; }
+      .sig-strip { margin-top: 7pt; padding-top: 6pt; }
+    }
   </style>
 </head>
 <body>
@@ -778,6 +820,35 @@ function buildExecutiveReportHtml() {
       break-inside: avoid;
     }
     .callout h3 { margin-top: 0; }
+    .chart-card svg { max-width: 100%; height: auto; display: block; }
+    @media (max-width: 195mm) {
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+      .chart-card svg { width: 100%; height: auto; }
+      table.data { font-size: 7.4pt; }
+    }
+    @media (max-width: 165mm) {
+      body { font-size: 8.1pt; }
+      .cover-banner { padding: 13pt 14pt; }
+      .cover-title { font-size: 15pt; }
+      .kpi-val { font-size: 12pt; }
+      .callout-grid { grid-template-columns: 1fr; }
+      .chart-head { flex-direction: column; gap: 2pt; }
+      table.data thead th, table.data tbody td { padding: 4pt 4pt; font-size: 6.8pt; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 9.8pt; }
+      .cover-title { font-size: 22pt; }
+      .chart-card svg { width: 100%; height: auto; }
+    }
+    @media (min-width: 340mm) {
+      body { font-size: 10.6pt; }
+      .kpi-grid { gap: 14pt; }
+      .callout-grid { gap: 16pt; }
+    }
+    @media (max-height: 225mm) {
+      .cover-banner { padding: 13pt 16pt; margin-bottom: 10pt; }
+      .kpi-grid { margin: 7pt 0 9pt 0; }
+    }
   </style>
 </head>
 <body>
@@ -1006,13 +1077,13 @@ const PRESET_RESUME_HTML = `<!doctype html>
     .cv-grid {
       display: grid;
       grid-template-columns: 196pt 1fr;
-      height: 841.89pt;
+      min-height: 100vh;
     }
     .sidebar {
       background-color: var(--obsidian);
       color: #e2e8f0;
       padding: 24pt 18pt 20pt 18pt;
-      height: 841.89pt;
+      min-height: 100vh;
     }
     .avatar-wrap {
       display: flex;
@@ -1212,6 +1283,39 @@ const PRESET_RESUME_HTML = `<!doctype html>
       font-size: 7.7pt;
       color: var(--muted);
       margin: 0;
+    }
+    @media (max-width: 195mm) {
+      .cv-grid { grid-template-columns: 162pt 1fr; }
+      .sidebar { padding: 18pt 13pt; }
+      .main { padding: 18pt 16pt; }
+      .proj-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 165mm) {
+      .cv-grid { grid-template-columns: 1fr; min-height: auto; }
+      .sidebar { min-height: auto; padding: 14pt 14pt; }
+      .main { padding: 14pt 14pt; }
+      .proj-grid { grid-template-columns: 1fr; }
+      .role-top { flex-direction: column; gap: 1pt; }
+    }
+    @media (min-width: 245mm) {
+      .cv-grid { grid-template-columns: 225pt 1fr; }
+      body { font-size: 9.2pt; }
+      .sidebar { padding: 24pt 20pt; }
+      .main { padding: 24pt 28pt; }
+    }
+    @media (min-width: 340mm) {
+      .cv-grid { grid-template-columns: 260pt 1fr; }
+      .proj-grid { grid-template-columns: 1fr 1fr 1fr; }
+      body { font-size: 10pt; }
+    }
+    @media (max-height: 225mm) {
+      .sidebar { padding: 14pt 14pt; }
+      .side-sec { margin-bottom: 9pt; }
+      .avatar-wrap { margin-bottom: 10pt; padding-bottom: 9pt; }
+      .main { padding: 14pt 18pt; }
+      .main-header { margin-bottom: 9pt; padding-bottom: 7pt; }
+      .main-sec { margin-bottom: 9pt; }
+      .role-card { margin-bottom: 7pt; }
     }
   </style>
 </head>
@@ -1667,6 +1771,48 @@ const PRESET_TICKET_HTML = `<!doctype html>
       height: 0;
       border-top: 1pt dashed #94a3b8;
     }
+    .barcode-row svg, .flight-arc svg { max-width: 100%; height: auto; }
+    @media (max-width: 195mm) {
+      .pass-stub, .vip-stub { width: 132pt; }
+      .airport-code { font-size: 20pt; }
+      .pass-body { padding: 10pt 11pt; }
+    }
+    @media (max-width: 165mm) {
+      .sheet-title { flex-direction: column; gap: 2pt; margin-bottom: 8pt; padding-bottom: 4pt; }
+      .sheet-title h1 { font-size: 10pt; }
+      .pass, .vip-ticket { display: block; margin-bottom: 10pt; }
+      .pass-main, .vip-main { flex: none; }
+      .pass-head { padding: 6.5pt 10pt; }
+      .pass-body { padding: 8pt 10pt; }
+      .route-row { margin-bottom: 7pt; }
+      .info-grid { grid-template-columns: 1fr 1fr; gap: 5pt; padding: 6pt 8pt; margin-bottom: 7pt; }
+      .pass-stub { width: 100%; border-left: none; border-top: 1.4pt dashed #94a3b8; }
+      .stub-head { padding: 5pt 10pt; font-size: 7.4pt; }
+      .stub-body { padding: 7pt 10pt; gap: 4pt; }
+      .stub-pair { padding-bottom: 3pt; }
+      .stub-qr svg { width: 46pt; height: 46pt; }
+      .vip-main { padding: 10pt 12pt; }
+      .vip-title { font-size: 14pt; }
+      .vip-stub { width: 100%; border-left: none; border-top: 1.4pt dashed #e5192e; padding: 9pt 10pt; }
+      .vip-grid { grid-template-columns: 1fr 1fr; gap: 6pt; padding-top: 7pt; }
+      .airport-code { font-size: 18pt; }
+      .barcode-row { flex-direction: column; align-items: flex-start; gap: 5pt; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 9.8pt; }
+      .pass-stub, .vip-stub { width: 185pt; }
+      .airport-code { font-size: 28pt; }
+    }
+    @media (min-width: 340mm) {
+      .pass-stub, .vip-stub { width: 215pt; }
+      .airport-code { font-size: 32pt; }
+    }
+    @media (max-height: 225mm) {
+      .pass { margin-bottom: 12pt; }
+      .tear-hint { margin: 8pt 0 7pt 0; }
+      .pass-body { padding: 9pt 12pt; }
+      .vip-main { padding: 11pt 14pt; }
+    }
   </style>
 </head>
 <body>
@@ -2032,7 +2178,27 @@ const PRESET_SPEC_HTML = `<!doctype html>
       margin: 10pt 0 12pt 0;
       break-inside: avoid;
     }
+    .diagram-box svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
     .page-break { break-before: page; }
+    @media (max-width: 195mm) {
+      .diagram-box svg { width: 100%; height: auto; }
+      table.abi { font-size: 7.4pt; }
+      pre { font-size: 7.2pt; }
+    }
+    @media (max-width: 165mm) {
+      body { font-size: 8.1pt; }
+      .paper-title { font-size: 14.5pt; }
+      table.abi thead th, table.abi tbody td { padding: 4pt 4.5pt; font-size: 6.9pt; }
+      pre { font-size: 6.6pt; padding: 7pt 8pt; }
+      code { font-size: 7.1pt; overflow-wrap: break-word; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 10pt; }
+      .diagram-box svg { width: 100%; height: auto; }
+    }
+    @media (min-width: 340mm) {
+      body { font-size: 10.6pt; }
+    }
   </style>
 </head>
 <body>
@@ -2297,6 +2463,27 @@ export function generateStress50Html(rowCount = 2150, badgeLabel = '50+ PAGE') {
       font-weight: 700;
       font-size: 6.7pt;
     }
+    @media (max-width: 195mm) {
+      thead th { font-size: 6.3pt; padding: 4pt 3.5pt; }
+      tbody td { font-size: 6.6pt; padding: 2.8pt 3.5pt; }
+    }
+    @media (max-width: 165mm) {
+      .banner { flex-direction: column; align-items: flex-start; gap: 3pt; padding: 7pt 9pt; }
+      .banner h1 { font-size: 9.5pt; }
+      thead th { font-size: 5.7pt; padding: 3.5pt 2.5pt; }
+      tbody td { font-size: 6pt; padding: 2.4pt 2.5pt; }
+      td.mono { white-space: normal; }
+    }
+    @media (min-width: 245mm) {
+      body { font-size: 8.6pt; }
+      thead th { font-size: 7.6pt; padding: 6pt 7pt; }
+      tbody td { font-size: 8pt; padding: 4pt 7pt; }
+    }
+    @media (min-width: 340mm) {
+      body { font-size: 9.4pt; }
+      thead th { font-size: 8.2pt; padding: 7pt 9pt; }
+      tbody td { font-size: 8.8pt; padding: 4.8pt 9pt; }
+    }
   </style>
 </head>
 <body>
@@ -2429,6 +2616,39 @@ function buildMediaShowcaseHtml() {
   table.complex tfoot td { background: #0f172a; color: #ffffff; font-weight: 700; }
   .num { text-align: right; font-family: "IBM Plex Mono", monospace; }
   .svg-panel { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; background: #ffffff; margin-top: 12px; break-inside: avoid; }
+  .svg-panel svg { max-width: 100%; height: auto; }
+  @media (max-width: 195mm) {
+    .svg-panel svg { width: 100%; height: auto; }
+    .editorial { column-gap: 12px; }
+    table.complex { font-size: 7.4pt; }
+  }
+  @media (max-width: 165mm) {
+    body { font-size: 8pt; }
+    .hero-img { height: 125px; }
+    .hero-cap { flex-direction: column; align-items: flex-start; gap: 3px; }
+    .hero-cap h1 { font-size: 11pt; }
+    .editorial { column-count: 1; }
+    .gallery { grid-template-columns: 1fr; }
+    .widgets { grid-template-columns: 1fr; }
+    table.complex { font-size: 6.7pt; }
+    table.complex th, table.complex td { padding: 3.5px 4px; }
+  }
+  @media (min-width: 245mm) {
+    body { font-size: 9.6pt; }
+    .editorial { column-count: 2; column-gap: 22px; }
+    .hero-img { height: 185px; object-fit: contain; background: #09090c; }
+    .svg-panel svg { width: 100%; height: auto; }
+  }
+  @media (min-width: 340mm) {
+    body { font-size: 10.4pt; }
+    .editorial { column-count: 2; column-gap: 28px; }
+    .gallery { gap: 18px; }
+  }
+  @media (max-height: 225mm) {
+    .hero-img { height: 138px; object-fit: contain; background: #09090c; }
+    .hero-wrap { margin-bottom: 9px; }
+    figure img.cover, figure img.contain { height: 78px; }
+  }
 </style>
 </head>
 <body>
@@ -2646,6 +2866,25 @@ function buildProductCatalogHtml() {
     background: #f8fafc;
     font-size: 8pt;
   }
+  @media (max-width: 165mm) {
+    .catalog-grid { grid-template-columns: 1fr; }
+    .banner { flex-direction: column; align-items: flex-start; gap: 8px; padding: 11px 12px; }
+    .banner h1 { font-size: 12.5pt; }
+  }
+  @media (min-width: 245mm) {
+    body { font-size: 9pt; }
+    .catalog-grid { grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  }
+  @media (min-width: 340mm) {
+    body { font-size: 9.8pt; }
+    .catalog-grid { grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+    .card-img-wrap, .card-img-wrap img { height: 150px; }
+  }
+  @media (max-height: 225mm) {
+    .banner { padding: 10px 14px; margin-bottom: 10px; }
+    .card-img-wrap, .card-img-wrap img { height: 78px; }
+    .catalog-grid { gap: 9px; margin-bottom: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -2732,8 +2971,8 @@ function buildTelemetryLabHtml() {
     background: #0f172a;
     border: 2px solid #ffffff;
   }
-  .flag-ok { color: #15803d; font-weight: 700; font-size: 7.5pt; background: #dcfce7; padding: 2px 6px; border-radius: 10px; }
-  .flag-hi { color: #b91c1c; font-weight: 700; font-size: 7.5pt; background: #fee2e2; padding: 2px 6px; border-radius: 10px; }
+  .flag-ok { color: #15803d; font-weight: 700; font-size: 7.5pt; background: #dcfce7; padding: 2px 6px; border-radius: 10px; white-space: nowrap; }
+  .flag-hi { color: #b91c1c; font-weight: 700; font-size: 7.5pt; background: #fee2e2; padding: 2px 6px; border-radius: 10px; white-space: nowrap; }
   .chart-box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-bottom: 14px; }
   pre.audit {
     background: #0f172a;
@@ -2747,6 +2986,31 @@ function buildTelemetryLabHtml() {
     margin: 0 0 14px 0;
   }
   .sign-row { display: flex; justify-content: space-between; align-items: flex-end; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; }
+  .chart-box svg { max-width: 100%; height: auto; }
+  @media (max-width: 195mm) {
+    .chart-box svg { width: 100%; height: auto; }
+    .range-bar { width: 95px; }
+    .ellipsis-cell { max-width: 95px; }
+  }
+  @media (max-width: 165mm) {
+    body { font-size: 7.7pt; }
+    .top-id { flex-direction: column; align-items: flex-start; gap: 8px; }
+    table.lab { font-size: 7pt; }
+    table.lab th, table.lab td { padding: 4px 4px; }
+    .range-bar { width: 72px; }
+    .ellipsis-cell { max-width: 78px; }
+    .sign-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+  }
+  @media (min-width: 245mm) {
+    body { font-size: 9.4pt; }
+    .range-bar { width: 175px; }
+    .ellipsis-cell { max-width: 210px; }
+    .chart-box svg { width: 100%; height: auto; }
+  }
+  @media (min-width: 340mm) {
+    body { font-size: 10.2pt; }
+    .range-bar { width: 210px; }
+  }
 </style>
 </head>
 <body>
@@ -2777,28 +3041,28 @@ function buildTelemetryLabHtml() {
         <td class="ellipsis-cell">Mean Chrome 159 Structural Similarity (23 Cases)</td>
         <td><strong>0.9989</strong></td>
         <td>0.950 – 1.000</td>
-        <td><div class="range-bar"><div class="range-dot" style="left:108px;"></div></div></td>
+        <td><div class="range-bar"><div class="range-dot" style="left:77%;"></div></div></td>
         <td><span class="flag-ok">OPTIMAL</span></td>
       </tr>
       <tr>
         <td class="ellipsis-cell">Mean Absolute Pixel Error (MAE @ 150 DPI)</td>
         <td><strong>0.09</strong></td>
         <td>0.00 – 2.50</td>
-        <td><div class="range-bar"><div class="range-dot" style="left:58px;"></div></div></td>
+        <td><div class="range-bar"><div class="range-dot" style="left:41%;"></div></div></td>
         <td><span class="flag-ok">OPTIMAL</span></td>
       </tr>
       <tr>
         <td class="ellipsis-cell">Warm Wasm Invoice Render Latency (Single-Thread)</td>
         <td><strong>4.79 ms</strong></td>
         <td>&lt; 15.0 ms</td>
-        <td><div class="range-bar"><div class="range-dot" style="left:44px;"></div></div></td>
+        <td><div class="range-bar"><div class="range-dot" style="left:31%;"></div></div></td>
         <td><span class="flag-ok">FAST</span></td>
       </tr>
       <tr>
         <td class="ellipsis-cell">Single-File Zero-Import Wasm Artifact Footprint Limit</td>
         <td><strong>968 KB</strong></td>
         <td>&lt; 1024 KB</td>
-        <td><div class="range-bar"><div class="range-dot" style="left:118px;"></div></div></td>
+        <td><div class="range-bar"><div class="range-dot" style="left:84%;"></div></div></td>
         <td><span class="flag-hi">NEAR CAP</span></td>
       </tr>
     </tbody>
@@ -2887,6 +3151,26 @@ const PRESET_MULTILINGUAL_HTML = `<!doctype html>
   .typo-box { border: 1px solid #cbd5e1; border-left: 4px solid #be123c; border-radius: 6px; padding: 10px 12px; background: #ffffff; }
   .typo-box h3 { margin: 0 0 5px 0; font-size: 9pt; }
   .mono { font-family: "IBM Plex Mono", monospace; font-size: 8.2pt; }
+  @media (max-width: 165mm) {
+    body { font-size: 8pt; }
+    .hero { flex-direction: column; align-items: flex-start; gap: 5px; }
+    .hero h1 { font-size: 11.5pt; }
+    .lang-grid { grid-template-columns: 1fr; }
+    table.fx { font-size: 7.1pt; }
+    table.fx th, table.fx td { padding: 4px 4px; }
+  }
+  @media (min-width: 245mm) {
+    body { font-size: 9.6pt; }
+    .lang-grid { grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  }
+  @media (min-width: 340mm) {
+    body { font-size: 10.4pt; }
+    .lang-grid { grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  }
+  @media (max-height: 225mm) {
+    .hero { padding: 10px 14px; margin-bottom: 9px; }
+    .lang-grid { gap: 7px; margin-bottom: 9px; }
+  }
 </style>
 </head>
 <body>
