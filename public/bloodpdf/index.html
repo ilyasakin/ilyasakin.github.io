@@ -310,12 +310,19 @@
       </section>
     </main>
 
-    <footer class="footer">
+    <footer class="footer" style="flex-wrap:wrap;gap:8px 14px;">
       <span>
-        Built in pure <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a> (<code>caps: []</code>, zero <code>unsafe</code>) · Runs 100% client-side in WebAssembly with <strong>0 host imports</strong>
+        Built in pure <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a> (<code>caps: []</code>, zero <code>unsafe</code>) · <strong>0 Wasm host imports</strong>
+      </span>
+      <span class="mono" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
+        <strong>Install:</strong>
+        <a href="https://www.npmjs.com/package/bloodpdf" target="_blank" rel="noopener noreferrer">npm <code>npm i bloodpdf</code></a> ·
+        <a href="https://pypi.org/project/bloodpdf/" target="_blank" rel="noopener noreferrer">PyPI <code>pip install bloodpdf</code></a> ·
+        <a href="https://www.nuget.org/packages/BloodPdf" target="_blank" rel="noopener noreferrer">NuGet <code>BloodPdf</code></a> ·
+        <a href="https://github.com/ilyasakin/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew <code>brew install ilyasakin/tap/bloodpdf</code></a>
       </span>
       <span class="muted">
-        Bundled UTF-8 fonts: IBM Plex Sans &amp; IBM Plex Mono (<a href="./fonts/OFL-IBM-Plex.txt" target="_blank" rel="noopener noreferrer">SIL OFL 1.1</a>)
+        Fonts: IBM Plex (<a href="./fonts/OFL-IBM-Plex.txt" target="_blank" rel="noopener noreferrer">SIL OFL 1.1</a>)
       </span>
     </footer>
   </div>

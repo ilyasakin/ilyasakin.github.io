@@ -12,12 +12,21 @@
   <link rel="icon" type="image/png" href="./assets/icon.png" />
 
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ilyasakin.dev/bloodywasm-optimizer/" />
   <meta property="og:title" content="bloodywasm-optimizer — Pure-Blood Drop-a-Wasm Studio" />
   <meta
     property="og:description"
     content="Drop any .wasm binary and optimize it in milliseconds right inside your browser — 0 Wasm host imports, 0 server uploads, real section & pass-by-pass telemetry."
   />
-  <meta property="og:image" content="./assets/banner.png" />
+  <meta property="og:image" content="https://ilyasakin.dev/bloodywasm-optimizer/assets/banner.png" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="bloodywasm-optimizer — Pure-Blood Drop-a-Wasm Studio" />
+  <meta
+    name="twitter:description"
+    content="Drop any .wasm binary and optimize it in milliseconds right inside your browser — 0 Wasm host imports, 30.8× faster than Binaryen wasm-opt."
+  />
+  <meta name="twitter:image" content="https://ilyasakin.dev/bloodywasm-optimizer/assets/banner.png" />
 
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -364,9 +373,16 @@
       </div>
     </section>
 
-    <footer class="footer">
+    <footer class="footer" style="flex-wrap:wrap;gap:8px 14px;">
       <span>
         <strong>bloodywasm-optimizer</strong> v1.0.0 — Pure Blood (<code>caps: []</code>, 0 <code>unsafe</code>, 0 Wasm host imports)
+      </span>
+      <span class="mono" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
+        <strong>Install:</strong>
+        <a href="https://www.npmjs.com/package/bloodywasm-optimizer" target="_blank" rel="noopener noreferrer">npm <code>npm i bloodywasm-optimizer</code></a> ·
+        <a href="https://pypi.org/project/bloodywasm-optimizer/" target="_blank" rel="noopener noreferrer">PyPI <code>pip install bloodywasm-optimizer</code></a> ·
+        <a href="https://www.nuget.org/packages/BloodyWasmOptimizer" target="_blank" rel="noopener noreferrer">NuGet <code>BloodyWasmOptimizer</code></a> ·
+        <a href="https://github.com/ilyasakin/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew <code>brew install ilyasakin/tap/bloodywasm-optimizer</code></a>
       </span>
       <span class="mono muted">
         Zero server upload · Deterministic Native === Wasm

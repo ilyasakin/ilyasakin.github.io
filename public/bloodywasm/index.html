@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <base href="/bloodywasm/" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>bloodywasm — Pure-Blood Wasm-in-Wasm Playground</title>
@@ -225,6 +224,9 @@
               <span class="btn-glow" aria-hidden="true"></span>
               <span>Run in bloodywasm.wasm</span>
             </button>
+            <button id="cancel-btn" class="btn-danger" type="button" hidden>
+              Cancel Run
+            </button>
             <button id="reset-preset-btn" class="btn-secondary" type="button">
               Reset Defaults
             </button>
@@ -260,15 +262,15 @@
             </div>
           </div>
 
-          <!-- Side-by-Side V8 vs bloodywasm.wasm Comparison -->
+          <!-- Side-by-Side Native Browser Wasm vs bloodywasm.wasm Comparison -->
           <div class="compare-grid">
-            <div class="compare-card compare-v8">
+            <div id="v8-card" class="compare-card compare-v8">
               <div class="compare-head">
-                <span class="compare-title">Browser V8 WebAssembly</span>
+                <span class="compare-title">Browser Native WebAssembly</span>
                 <span id="v8-time" class="compare-time mono">—</span>
               </div>
               <div id="v8-result" class="compare-value mono">—</div>
-              <div id="v8-note" class="compare-note">Native browser JIT oracle</div>
+              <div id="v8-note" class="compare-note">Native browser JIT oracle (isolated worker)</div>
             </div>
 
             <div class="compare-card compare-bloody">
@@ -302,9 +304,16 @@
       </section>
     </main>
 
-    <footer class="footer">
+    <footer class="footer" style="flex-wrap:wrap;gap:8px 14px;">
       <div class="footer-left">
         <span><strong>bloodywasm</strong> · Pure Blood (<code>caps: []</code>) · Zero <code>unsafe</code> · 0 Wasm imports</span>
+      </div>
+      <div class="mono" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
+        <strong>Install:</strong>
+        <a href="https://www.npmjs.com/package/bloodywasm" target="_blank" rel="noopener noreferrer">npm <code>npm i bloodywasm</code></a> ·
+        <a href="https://pypi.org/project/bloodywasm/" target="_blank" rel="noopener noreferrer">PyPI <code>pip install bloodywasm</code></a> ·
+        <a href="https://www.nuget.org/packages/BloodyWasm" target="_blank" rel="noopener noreferrer">NuGet <code>BloodyWasm</code></a> ·
+        <a href="https://github.com/ilyasakin/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew <code>brew install ilyasakin/tap/bloodywasm</code></a>
       </div>
       <div class="footer-right">
         <span id="host-stats" class="mono muted">Host: loading…</span>
