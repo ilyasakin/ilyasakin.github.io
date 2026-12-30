@@ -1,5 +1,5 @@
 /**
- * bloodpdf v1.0.0 — Live Web Studio Controller.
+ * bloodpdf — Live Web Studio Controller.
  *
  * Boots `bloodpdf.wasm` (verified 0 host imports), loads bundled SIL OFL 1.1
  * IBM Plex Sans & Mono UTF-8 fonts once onto the engine handle, lazy-loads
@@ -7,9 +7,11 @@
  * non-Latin world scripts are detected, and renders any of the 13 presets or
  * user-edited HTML/CSS to deterministic PDF 1.7 live.
  */
+import { setupPdfSettings } from './settings.js?v=1.5.0-2';
+import { setupEditor } from './editor.js?v=1.5.0-2';
 import { mountCrimsonFluid } from './crimson-fluid.js';
 import { PRESETS, getPresetById } from './presets.js';
-import { inspectPdfBytes, loadBrowserEngine, sha256Hex } from './wasm-client.js';
+import { inspectPdfBytes, loadBrowserEngine, sha256Hex } from './wasm-client.js?v=1.5.0-2';
 
 const BUNDLED_FONTS = [
   { family: 'IBM Plex Sans', weight: 400, style: 'normal', url: './fonts/IBMPlexSans-Regular.ttf' },
@@ -90,12 +92,12 @@ const els = {
   runtimePill: document.getElementById('runtime-pill'),
   runtimeStatusText: document.getElementById('runtime-status-text'),
 
-  teleTime: document.getElementById('tele-time'),
+  renderStatus: document.getElementById('render-status'),
   teleSize: document.getElementById('tele-size'),
   telePages: document.getElementById('tele-pages'),
   teleWasm: document.getElementById('tele-wasm'),
   teleImports: document.getElementById('tele-imports'),
-  teleSha: document.getElementById('tele-sha'),
+  viewerTools: document.getElementById('viewer-tools'),
 
   presetList: document.getElementById('preset-list'),
   presetDesc: document.getElementById('preset-desc'),
@@ -105,7 +107,6 @@ const els = {
   tabCss: document.getElementById('tab-css'),
   htmlEditor: document.getElementById('html-editor'),
   cssEditor: document.getElementById('css-editor'),
-  editorStats: document.getElementById('editor-stats'),
   autoRenderCheck: document.getElementById('auto-render-check'),
   errorBanner: document.getElementById('error-banner'),
 
@@ -147,11 +148,12 @@ const els = {
 const state = {
   engine: null,
   ready: false,
-  activePresetId: 'invoice',
+  activePresetId: null,
+  drafts: new Map(),
+  revision: 0,
   lastPdfUrl: null,
   lastResult: null,
   lastSha256: null,
-  fluidOn: true,
   stopFluid: null,
   debounceTimer: null,
   registeredFonts: 0,
@@ -186,69 +188,51 @@ function showError(msg) {
   els.errorBanner.textContent = msg;
 }
 
-function updateEditorStats() {
-  const len = els.htmlEditor.value.length;
-  const lines = els.htmlEditor.value.split('\n').length;
-  els.editorStats.textContent = `${lines.toLocaleString()} lines · ${fmtKb(len)}`;
-}
+// Applying a dialog is an explicit render, even when live editing is paused.
+const settings = setupPdfSettings(() => els.renderBtn.click());
+const refreshEditor = setupEditor(els.htmlEditor, els.cssEditor);
+const draftFields = [els.htmlEditor, els.cssEditor, els.optPageSize, els.optOrientation,
+  els.optMargin, els.optCustomW, els.optCustomH];
 
-function buildPresetButtons() {
-  els.presetList.innerHTML = '';
-  for (const preset of PRESETS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'preset-btn';
-    btn.dataset.presetId = preset.id;
-    btn.setAttribute('role', 'tab');
-    btn.innerHTML = `
-      <span class="preset-btn-title">${preset.index}. ${preset.shortName}</span>
-      <span class="preset-btn-tag">${preset.tag}</span>
-    `;
-    btn.addEventListener('click', () => selectPreset(preset.id));
-    els.presetList.appendChild(btn);
-  }
-}
-
-function selectPreset(id, shouldRender = true) {
+function selectPreset(id, shouldRender = true, reset = false) {
   const preset = getPresetById(id);
+  if (state.activePresetId && !reset) {
+    state.drafts.set(state.activePresetId, { fields: draftFields.map(field => field.value), options: settings.options });
+  }
+  if (reset) state.drafts.delete(preset.id);
   state.activePresetId = preset.id;
-
-  for (const btn of els.presetList.querySelectorAll('.preset-btn')) {
-    const active = btn.dataset.presetId === preset.id;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
+  els.presetList.value = preset.id;
+  document.getElementById('preset-name').textContent = preset.shortName;
+  els.presetList.title = els.presetDesc.textContent = preset.description;
+  const draft = state.drafts.get(preset.id);
+  const values = draft?.fields || [preset.html, '', 'preset', 'preset', 'auto', '210', '297'];
+  draftFields.forEach((field, index) => { field.value = values[index]; });
+  settings.load(draft?.options);
+  els.optCustomWrap.hidden = els.optPageSize.value !== 'Custom';
+  for (const editor of [els.htmlEditor, els.cssEditor]) {
+    editor.setSelectionRange(0, 0);
+    editor.scrollTop = editor.scrollLeft = 0;
   }
-
-  els.presetDesc.textContent = preset.description;
-  els.htmlEditor.value = preset.html;
-  els.cssEditor.value = '';
-  els.optPageSize.value = 'preset';
-  if (els.optCustomWrap) els.optCustomWrap.hidden = true;
-  els.optOrientation.value = 'preset';
-  els.optMargin.value = 'auto';
-  updateEditorStats();
-
-  if (shouldRender && state.ready) {
-    renderNow();
-  }
+  els.tabHtml.click();
+  if (shouldRender) renderNow();
 }
 
 function getRenderOptions() {
   const pageSizeVal = els.optPageSize.value;
   const orientVal = els.optOrientation.value;
   return {
+    ...settings.options,
     css: els.cssEditor.value,
     pageSize: pageSizeVal === 'preset' ? undefined : pageSizeVal,
     customWidthMm: pageSizeVal === 'Custom' ? Number(els.optCustomW?.value || 210) : undefined,
     customHeightMm: pageSizeVal === 'Custom' ? Number(els.optCustomH?.value || 297) : undefined,
     orientation: orientVal === 'preset' ? undefined : orientVal,
     landscape: orientVal === 'landscape',
-    margin: els.optMargin.value === 'auto' ? undefined : els.optMargin.value,
+    margin: settings.margin,
   };
 }
 
-function updateInspector(pdf, warnings, shaHex) {
-  const info = inspectPdfBytes(pdf);
+function updateInspector(pdf, warnings, shaHex, info) {
   els.inspVersion.textContent = `%PDF-${info.version}`;
   els.inspObjects.textContent = info.objects.toLocaleString();
   els.inspFlate.textContent = info.flateStreams.toLocaleString();
@@ -256,6 +240,7 @@ function updateInspector(pdf, warnings, shaHex) {
   els.inspCmap.textContent = info.toUnicodeCmaps.toLocaleString();
   els.inspNav.textContent = `${info.hasOutlines ? 'Outlines ✓' : 'No Outlines'} · ${info.linkCount} links`;
   els.inspXref.textContent = info.hasXref && info.hasEof ? 'xref + %%EOF valid' : 'structure check failed';
+  els.inspXref.classList.toggle('badge-ok', info.hasXref && info.hasEof);
   els.inspShaFull.textContent = shaHex;
 
   els.inspWarnCount.textContent = String(warnings.length);
@@ -289,111 +274,147 @@ function updateFontsBadge(loadingLabels = null) {
   els.fontsBadge.classList.add('badge-ok');
 }
 
-async function ensureScriptFontsForText(engine, sourceText) {
-  const needed = LAZY_SCRIPT_FONTS.filter(
-    (g) => !state.loadedScriptGroups.has(g.id) && g.pattern.test(sourceText)
-  );
-  if (needed.length === 0) return;
+async function loadFont(font) {
+  const response = await fetch(font.url);
+  if (!response.ok) throw new Error(`Failed to fetch font ${font.url} (HTTP ${response.status})`);
+  return { ...font, data: new Uint8Array(await response.arrayBuffer()) };
+}
 
-  updateFontsBadge(needed.map((g) => g.label));
-  await Promise.all(
-    needed.map((group) => {
-      if (state.loadingScriptPromises.has(group.id)) {
-        return state.loadingScriptPromises.get(group.id);
-      }
-      const promise = (async () => {
-        const fetched = await Promise.all(
-          group.faces.map(async (f) => {
-            const resp = await fetch(f.url);
-            if (!resp.ok) throw new Error(`Failed to fetch font ${f.url} (HTTP ${resp.status})`);
-            const bytes = new Uint8Array(await resp.arrayBuffer());
-            return { ...f, data: bytes };
-          })
-        );
-        for (const font of fetched) {
-          engine.registerFont({
-            family: font.family,
-            weight: font.weight,
-            style: font.style,
-            data: font.data,
-          });
-          state.registeredFonts += 1;
-        }
-        state.loadedScriptGroups.add(group.id);
-      })().finally(() => {
-        state.loadingScriptPromises.delete(group.id);
-      });
-      state.loadingScriptPromises.set(group.id, promise);
-      return promise;
-    })
+async function ensureScriptFontsForText(engine, sourceText, revision) {
+  const needed = LAZY_SCRIPT_FONTS.filter(
+    group => !state.loadedScriptGroups.has(group.id) && group.pattern.test(sourceText)
   );
+  if (!needed.length) {
+    updateFontsBadge();
+    return;
+  }
+
+  updateFontsBadge(needed.map(group => group.label));
+  // Fetch concurrently, but register in a fixed order so network timing
+  // cannot change font indices or the digest shown in the inspector.
+  const groups = await Promise.all(needed.map(group => {
+    if (!state.loadingScriptPromises.has(group.id)) {
+      const promise = Promise.all(group.faces.map(loadFont))
+        .finally(() => state.loadingScriptPromises.delete(group.id));
+      state.loadingScriptPromises.set(group.id, promise);
+    }
+    return state.loadingScriptPromises.get(group.id);
+  }));
+  if (revision !== state.revision) return;
+  groups.forEach((fonts, index) => {
+    for (const font of fonts) {
+      engine.registerFont(font);
+      state.registeredFonts++;
+    }
+    state.loadedScriptGroups.add(needed[index].id);
+  });
   updateFontsBadge();
 }
 
-async function renderNow() {
-  if (!state.engine) return;
-  showError('');
+function setRenderStatus(kind, message) {
+  els.renderStatus.className = 'status is-' + kind;
+  els.renderBtn.classList.toggle('pending', kind === 'loading' && !els.autoRenderCheck.checked);
+  els.renderStatus.textContent = message;
+  if (kind === 'ready') {
+    const label = document.createElement('span');
+    label.textContent = 'Rendered in ';
+    els.renderStatus.prepend(label);
+  }
+  // Never export the preceding render as if it represented pending edits.
+  for (const button of [els.openTabBtn, els.downloadBtn, els.fallbackDlBtn, els.fallbackOpenBtn]) {
+    button.disabled = kind !== 'ready';
+  }
+}
 
+function showPreview() {
+  const res = state.lastResult;
+  if (!res) return;
+  const inline = navigator.pdfViewerEnabled !== false;
+  els.pdfFallback.hidden = inline;
+  els.pdfFrame.hidden = !inline;
+  els.viewerTools.hidden = !inline || els.pdfStage.hidden || !window.chrome;
+  // A new URL forces native viewers to apply changes to their toolbar.
+  if (state.lastPdfUrl) URL.revokeObjectURL(state.lastPdfUrl);
+  state.lastPdfUrl = URL.createObjectURL(new Blob([res.pdf], { type: 'application/pdf' }));
+  if (inline) {
+    const tools = els.viewerTools.getAttribute('aria-pressed') === 'true';
+    els.pdfStage.classList.toggle('tools', tools);
+    els.pdfFrame.src = state.lastPdfUrl + '#toolbar=' + Number(tools) + '&navpanes=0&view=FitH';
+  } else {
+    els.fallbackMeta.textContent = els.telePages.textContent + ' · ' + fmtKb(res.bytes);
+  }
+}
+
+function validateDimensions() {
+  const valid = els.optCustomWrap.hidden || (els.optCustomW.validity.valid && els.optCustomH.validity.valid);
+  showError(valid ? '' : 'Enter a width and height between 40 and 2,000 mm in Page settings.');
+  if (!valid) setRenderStatus('error', 'Invalid page size');
+  return valid;
+}
+
+async function renderNow() {
+  if (!state.ready) return;
+  clearTimeout(state.debounceTimer);
+  const revision = ++state.revision;
+  if (!validateDimensions()) return;
+  setRenderStatus('loading', 'Rendering…');
   const html = els.htmlEditor.value;
   const options = getRenderOptions();
-
   try {
-    await ensureScriptFontsForText(state.engine, `${html}\n${options.css || ''}`);
+    const text = [html, options.css, options.headerTemplate, options.footerTemplate].join('\n');
+    await ensureScriptFontsForText(state.engine, text, revision);
+    if (revision !== state.revision) return;
     const res = state.engine.renderDetailed(html, options);
-    state.lastResult = res;
-
-    // Telemetry updates
+    const shaHex = await sha256Hex(res.pdf);
+    if (revision !== state.revision) return;
     const info = inspectPdfBytes(res.pdf);
     res.pageGeometry = info.pageGeometry;
-    els.teleTime.textContent = fmtMs(res.renderMs);
-    els.teleTime.classList.toggle('tele-fast', res.renderMs < 50);
-    els.teleSize.textContent = fmtKb(res.bytes);
-    const pgWord = res.pageCount === 1 ? 'pg' : 'pgs';
-    els.telePages.textContent = info.pageGeometry
-      ? `${res.pageCount} ${pgWord} · ${info.pageGeometry.paperName} ${info.pageGeometry.orientation}`
-      : `${res.pageCount} ${res.pageCount === 1 ? 'page' : 'pages'}`;
-    els.telePages.title = info.pageGeometry ? info.pageGeometry.summary : '';
-
-    // Replace Blob URL cleanly (avoid memory leaks)
-    if (state.lastPdfUrl) {
-      URL.revokeObjectURL(state.lastPdfUrl);
-    }
-    const blob = new Blob([res.pdf], { type: 'application/pdf' });
-    state.lastPdfUrl = URL.createObjectURL(blob);
-
-    const inlineSupported = navigator.pdfViewerEnabled !== false;
-    if (inlineSupported) {
-      els.pdfFallback.hidden = true;
-      els.pdfFrame.src = `${state.lastPdfUrl}#toolbar=1&navpanes=0&view=FitH`;
-    } else {
-      els.pdfFallback.hidden = false;
-      els.fallbackMeta.textContent = `${res.pageCount} pages · ${fmtKb(res.bytes)} · ${fmtMs(res.renderMs)}`;
-    }
-
-    els.openTabBtn.disabled = false;
-    els.downloadBtn.disabled = false;
-
-    // Deterministic SHA-256 + Inspector
-    const shaHex = await sha256Hex(res.pdf);
+    state.lastResult = res;
     state.lastSha256 = shaHex;
-    els.teleSha.textContent = `${shaHex.slice(0, 12)}…`;
-    updateInspector(res.pdf, res.warnings, shaHex);
+    els.teleSize.textContent = fmtKb(res.bytes);
+    const pages = res.pageCount + (res.pageCount === 1 ? ' page' : ' pages');
+    const geometry = info.pageGeometry;
+    const paper = geometry && (geometry.paperName === 'Square' ? 'Square' :
+      geometry.paperName === 'Custom' ? geometry.dimsLabel : geometry.paperName + ' ' + geometry.orientation);
+    els.telePages.textContent = paper ? pages + ' · ' + paper : pages;
+    els.telePages.title = geometry?.summary || '';
+    const scaleLabel = Number(((options.scale ?? 1) * 100).toFixed(6)) + '%';
+    document.getElementById('tele-scale').textContent = scaleLabel;
+    updateInspector(res.pdf, res.warnings, shaHex, info);
+    const countLabel = (count, label) => count && count + ' ' + label + (count === 1 ? '' : 's');
+    const profile = options.pdfStandard && options.pdfStandard !== 'none'
+      ? options.pdfStandard.replace('pdfa-', 'PDF/A-').replace('pdfua-', 'PDF/UA-') : 'PDF 1.7';
+    document.getElementById('output-summary').textContent = [
+      profile, scaleLabel + ' scale',
+      options.compress === false ? 'Uncompressed' : 'Compressed',
+      info.tagged ? 'Tagged' : 'Untagged', options.lang, options.creationDate,
+      countLabel(options.attachments?.length, 'attached file'),
+      countLabel(options.fonts?.length, 'custom font'),
+      countLabel(options.images?.length, 'image'),
+    ].filter(Boolean).join(' · ');
+    els.viewInspectBtn.classList.toggle('has-warnings', res.warnings.length > 0);
+    els.viewInspectBtn.title = res.warnings.length ? res.warnings.join('\n') : 'Inspect PDF';
+    showPreview();
+    setRenderStatus('ready', fmtMs(res.renderMs));
     return res;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    showError(`Render error: ${message}`);
+    if (revision !== state.revision) return;
+    updateFontsBadge();
+    setRenderStatus('error', 'Render failed');
+    showError('Render error: ' + (err instanceof Error ? err.message : String(err)));
     return null;
   }
 }
 
 function scheduleAutoRender() {
-  updateEditorStats();
-  if (!state.ready || !els.autoRenderCheck.checked) return;
-  if (state.debounceTimer) clearTimeout(state.debounceTimer);
-  const delay = els.htmlEditor.value.length > 50000 ? 360 : 180;
-  state.debounceTimer = setTimeout(() => {
-    renderNow();
-  }, delay);
+  if (!state.ready) return;
+  clearTimeout(state.debounceTimer);
+  ++state.revision;
+  if (!validateDimensions()) return;
+  setRenderStatus('loading', 'Changes pending');
+  if (els.autoRenderCheck.checked) {
+    state.debounceTimer = setTimeout(renderNow, els.htmlEditor.value.length > 50000 ? 360 : 180);
+  }
 }
 
 function downloadCurrentPdf() {
@@ -411,88 +432,96 @@ function openCurrentPdfTab() {
   window.open(state.lastPdfUrl, '_blank', 'noopener,noreferrer');
 }
 
+function wireTabs(buttons, onChange) {
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      for (const tab of buttons) {
+        const active = tab === button;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+      }
+      onChange();
+    });
+    button.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const target = event.key === 'Home' ? buttons[0] : event.key === 'End' ? buttons.at(-1)
+        : buttons.find(tab => tab !== button);
+      target.focus();
+      target.click();
+    });
+  }
+}
+
 function wireUiEvents() {
-  // Fluid FX toggle
+  document.body.classList.add('fluid-off');
   els.toggleFluidBtn.addEventListener('click', () => {
-    state.fluidOn = !state.fluidOn;
-    document.body.classList.toggle('fluid-off', !state.fluidOn);
-    els.toggleFluidBtn.textContent = `Fluid FX: ${state.fluidOn ? 'On' : 'Off'}`;
-    if (state.fluidOn && !state.stopFluid) {
-      state.stopFluid = mountCrimsonFluid(els.bgCanvas);
-    } else if (!state.fluidOn && state.stopFluid) {
+    if (state.stopFluid) {
       state.stopFluid();
       state.stopFluid = null;
+    } else {
+      document.body.classList.remove('fluid-off');
+      state.stopFluid = mountCrimsonFluid(els.bgCanvas);
     }
+    document.body.classList.toggle('fluid-off', !state.stopFluid);
+    els.toggleFluidBtn.setAttribute('aria-pressed', String(Boolean(state.stopFluid)));
   });
 
-  // Editor tabs
-  const setEditorTab = (tab) => {
-    const isHtml = tab === 'html';
-    els.tabHtml.classList.toggle('is-active', isHtml);
-    els.tabHtml.setAttribute('aria-selected', String(isHtml));
-    els.tabCss.classList.toggle('is-active', !isHtml);
-    els.tabCss.setAttribute('aria-selected', String(!isHtml));
-    els.htmlEditor.hidden = !isHtml;
-    els.cssEditor.hidden = isHtml;
-  };
-  els.tabHtml.addEventListener('click', () => setEditorTab('html'));
-  els.tabCss.addEventListener('click', () => setEditorTab('css'));
+  for (const preset of PRESETS) {
+    els.presetList.add(new Option(preset.shortName + ' — ' + preset.tag, preset.id));
+  }
+  els.presetList.addEventListener('change', () => selectPreset(els.presetList.value));
 
-  // Preview tabs
-  const setPreviewTab = (mode) => {
-    const isPdf = mode === 'pdf';
-    els.viewPdfBtn.classList.toggle('is-active', isPdf);
-    els.viewPdfBtn.setAttribute('aria-selected', String(isPdf));
-    els.viewInspectBtn.classList.toggle('is-active', !isPdf);
-    els.viewInspectBtn.setAttribute('aria-selected', String(!isPdf));
-    els.pdfStage.hidden = !isPdf;
-    els.inspectStage.hidden = isPdf;
-  };
-  els.viewPdfBtn.addEventListener('click', () => setPreviewTab('pdf'));
-  els.viewInspectBtn.addEventListener('click', () => setPreviewTab('inspect'));
+  const switches = document.querySelectorAll('.mobile-switch button');
+  for (const button of switches) {
+    button.addEventListener('click', () => {
+      for (const item of switches) item.setAttribute('aria-pressed', String(item === button));
+      document.querySelector('.studio-grid').dataset.pane = button.getAttribute('aria-controls');
+    });
+  }
+  wireTabs([els.tabHtml, els.tabCss], refreshEditor);
+  wireTabs([els.viewPdfBtn, els.viewInspectBtn], () => {
+    els.viewerTools.hidden = els.pdfStage.hidden || navigator.pdfViewerEnabled === false || !window.chrome;
+  });
+  els.viewerTools.addEventListener('click', () => {
+    els.viewerTools.setAttribute('aria-pressed', String(els.viewerTools.getAttribute('aria-pressed') !== 'true'));
+    showPreview();
+  });
 
-  // Editor typing & Tab key indentation + Cmd/Ctrl+Enter shortcut
-  const onEditorKeydown = (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      e.preventDefault();
-      renderNow();
-      return;
-    }
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const ta = e.currentTarget;
-      const start = ta.selectionStart;
-      const end = ta.selectionEnd;
-      ta.value = ta.value.slice(0, start) + '  ' + ta.value.slice(end);
-      ta.selectionStart = ta.selectionEnd = start + 2;
-      scheduleAutoRender();
-    }
-  };
-  els.htmlEditor.addEventListener('input', scheduleAutoRender);
-  els.cssEditor.addEventListener('input', scheduleAutoRender);
-  els.htmlEditor.addEventListener('keydown', onEditorKeydown);
-  els.cssEditor.addEventListener('keydown', onEditorKeydown);
-
-  // Page options instant re-render
-  els.optPageSize.addEventListener('change', () => {
-    if (els.optCustomWrap) {
+  for (const field of draftFields) {
+    field.addEventListener(field.tagName === 'SELECT' ? 'change' : 'input', () => {
       els.optCustomWrap.hidden = els.optPageSize.value !== 'Custom';
-    }
-    if (state.ready) renderNow();
+      scheduleAutoRender();
+    });
+  }
+  els.autoRenderCheck.addEventListener('change', () => {
+    clearTimeout(state.debounceTimer);
+    if (els.autoRenderCheck.checked && els.downloadBtn.disabled) renderNow();
+    else if (!els.autoRenderCheck.checked && els.downloadBtn.disabled) els.renderBtn.classList.add('pending');
   });
-  if (els.optCustomW) {
-    els.optCustomW.addEventListener('input', () => state.ready && scheduleAutoRender());
-    els.optCustomW.addEventListener('change', () => state.ready && renderNow());
-  }
-  if (els.optCustomH) {
-    els.optCustomH.addEventListener('input', () => state.ready && scheduleAutoRender());
-    els.optCustomH.addEventListener('change', () => state.ready && renderNow());
-  }
-  els.optOrientation.addEventListener('change', () => state.ready && renderNow());
-  els.optMargin.addEventListener('change', () => state.ready && renderNow());
-
-  els.renderBtn.addEventListener('click', () => renderNow());
-  els.resetBtn.addEventListener('click', () => selectPreset(state.activePresetId, true));
+  const apple = /Mac|iPhone|iPad/.test(navigator.platform);
+  els.renderBtn.querySelector('kbd').textContent = apple ? '⌘↵' : 'Ctrl ↵';
+  els.renderBtn.title = 'Render PDF (' + (apple ? '⌘' : 'Ctrl') + ' + Enter)';
+  document.addEventListener('keydown', event => {
+    if (!document.querySelector('dialog[open]') && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      els.renderBtn.click();
+    }
+  });
+  els.renderBtn.addEventListener('click', async () => {
+    const result = await renderNow();
+    if (result && matchMedia('(max-width: 820px)').matches) {
+      els.viewPdfBtn.click();
+      switches[1].click();
+    }
+  });
+  els.resetBtn.addEventListener('click', () => {
+    const edited = els.htmlEditor.value !== getPresetById(state.activePresetId).html || els.cssEditor.value;
+    if ((edited || document.getElementById('setup-btn').classList.contains('modified')) &&
+        !confirm('Discard changes, files and settings for this preset?')) return;
+    selectPreset(state.activePresetId, true, true);
+  });
   els.downloadBtn.addEventListener('click', downloadCurrentPdf);
   els.openTabBtn.addEventListener('click', openCurrentPdfTab);
   els.fallbackDlBtn.addEventListener('click', downloadCurrentPdf);
@@ -500,60 +529,36 @@ function wireUiEvents() {
 }
 
 async function loadBundledFonts(engine) {
-  const loaded = await Promise.all(
-    BUNDLED_FONTS.map(async (f) => {
-      const resp = await fetch(f.url);
-      if (!resp.ok) throw new Error(`Failed to fetch font ${f.url} (HTTP ${resp.status})`);
-      const bytes = new Uint8Array(await resp.arrayBuffer());
-      return { ...f, data: bytes };
-    })
-  );
-
-  for (const font of loaded) {
-    engine.registerFont({
-      family: font.family,
-      weight: font.weight,
-      style: font.style,
-      data: font.data,
-    });
-  }
+  const loaded = await Promise.all(BUNDLED_FONTS.map(loadFont));
+  for (const font of loaded) engine.registerFont(font);
   state.registeredFonts = loaded.length;
   updateFontsBadge();
 }
 
 async function boot() {
-  buildPresetButtons();
   wireUiEvents();
   selectPreset('invoice', false);
 
-  // Start optional WebGL2 fluid background
-  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!prefersReduced) {
-    state.stopFluid = mountCrimsonFluid(els.bgCanvas);
-  } else {
-    state.fluidOn = false;
-    document.body.classList.add('fluid-off');
-    els.toggleFluidBtn.textContent = 'Fluid FX: Off';
-  }
-
   try {
-    setRuntimeStatus('loading', 'Loading bloodpdf.wasm…');
-    const engine = await loadBrowserEngine('./bloodpdf.wasm');
+    setRuntimeStatus('loading', 'Loading engine…');
+    const engine = await loadBrowserEngine('./bloodpdf.wasm?v=1.5.0-2');
     state.engine = engine;
 
     els.teleWasm.textContent = fmtKb(engine.wasmBytesLength);
     els.teleImports.textContent = `${engine.imports.length} (Verified)`;
 
-    setRuntimeStatus('loading', 'Registering UTF-8 TTF fonts…');
+    setRuntimeStatus('loading', 'Loading fonts…');
     await loadBundledFonts(engine);
 
     state.ready = true;
-    setRuntimeStatus('ready', `Ready · ${fmtKb(engine.wasmBytesLength)} · 0 imports`);
+    els.renderBtn.disabled = false;
+    setRuntimeStatus('ready', 'Wasm ready');
     await renderNow();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     setRuntimeStatus('error', 'Wasm load failed');
-    showError(`Engine startup failed: ${message}. Run ./scripts/build.sh --release to build web/bloodpdf.wasm.`);
+    setRenderStatus('error', 'Engine unavailable');
+    showError('Engine startup failed: ' + message + '. Reload the page to retry.');
   }
 }
 
@@ -578,9 +583,13 @@ window.__bloodpdfStudio = {
     if (opts.orientation !== undefined) {
       els.optOrientation.value = opts.orientation;
     }
-    if (opts.margin !== undefined) {
-      els.optMargin.value = opts.margin;
+    if (opts.margin !== undefined) els.optMargin.value = opts.margin;
+    const options = { ...settings.options };
+    for (const key of ['scale', 'compress', 'tagged', 'pdfStandard', 'lang', 'creationDate',
+      'headerTemplate', 'footerTemplate', 'attachments', 'images', 'fonts']) {
+      if (opts[key] !== undefined) options[key] = opts[key];
     }
+    settings.load(options);
     return renderNow();
   },
   renderNow: () => renderNow(),

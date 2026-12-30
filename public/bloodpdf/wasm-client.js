@@ -182,6 +182,7 @@ export function inspectPdfBytes(pdf) {
     objects,
     embeddedFonts,
     toUnicodeCmaps,
+    tagged: /\/StructTreeRoot\b/.test(raw),
     hasOutlines: outlines,
     linkCount: annotations,
     flateStreams,
@@ -257,8 +258,14 @@ function sha256PureJs(msg) {
   return Array.from(H).map((x) => x.toString(16).padStart(8, '0')).join('');
 }
 
+// Numeric values are part of the render ABI in wasm/src/main.blood.
+export const PDF_PROFILES = ['none', 'pdfa-2b', 'pdfa-2u', 'pdfa-2a', 'pdfa-3b', 'pdfa-3u', 'pdfa-3a', 'pdfua-1'];
+const RELATIONSHIPS = ['data', 'source', 'alternative', 'supplement', 'unspecified'];
+
 export class BrowserBloodPdfEngine {
   constructor(instance, module, wasmBytesLength) {
+    this._instance = instance;
+    this._fonts = [];
     this._e = instance.exports;
     this._module = module;
     this.wasmBytesLength = wasmBytesLength;
@@ -316,33 +323,60 @@ export class BrowserBloodPdfEngine {
     }
   }
 
-  registerFont({ family, weight = 400, style = 'normal', data }) {
-    const famSlice = this._writeBytes(textEncoder.encode(family));
-    const dataSlice = this._writeBytes(data instanceof Uint8Array ? data : new Uint8Array(data));
-    const italic = style === 'italic' || style === 'oblique' ? 1 : 0;
+  // Each string or byte array is passed as a pointer/length pair. Release
+  // even partially allocated arguments if a later allocation or call fails.
+  _call(name, ...args) {
+    const slices = [];
     try {
-      const rc = Number(
-        this._e.bloodpdf_register_font(
-          this._handle,
-          famSlice.ptr,
-          famSlice.len,
-          weight >>> 0,
-          italic,
-          dataSlice.ptr,
-          dataSlice.len
-        )
-      );
-      if (rc < 0) {
-        throw new Error(this._readError() || `bloodpdf_register_font failed (${rc})`);
+      const params = [];
+      for (const arg of args) {
+        if (typeof arg === 'number') {
+          params.push(arg);
+        } else {
+          const bytes = typeof arg === 'string' ? textEncoder.encode(arg) : arg;
+          const slice = this._writeBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+          slices.push(slice);
+          params.push(slice.ptr, slice.len);
+        }
       }
+      const rc = Number(this._e[name](this._handle, ...params));
+      if (rc < 0) throw new Error(this._readError() || name + ' failed (' + rc + ')');
       return rc;
     } finally {
-      this._freeSlice(dataSlice);
-      this._freeSlice(famSlice);
+      for (const slice of slices) this._freeSlice(slice);
     }
   }
 
+  registerFont(font) {
+    const { family, weight = 400, style = 'normal', data } = font;
+    const italic = style === 'italic' || style === 'oblique';
+    const rc = this._call('bloodpdf_register_font', family, Number(weight), Number(italic), data);
+    this._fonts.push(font);
+    return rc;
+  }
+
   renderDetailed(html, options = {}) {
+    // A scoped handle keeps user files out of later renders, even on failure.
+    if (options.fonts?.length || options.attachments?.length || options.images?.length) {
+      const scoped = new BrowserBloodPdfEngine(this._instance, this._module, this.wasmBytesLength);
+      try {
+        for (const font of [...this._fonts, ...(options.fonts || [])]) scoped.registerFont(font);
+        for (const image of options.images || []) scoped._call('bloodpdf_register_image', image.name, image.data);
+        for (const file of options.attachments || []) {
+          const relation = RELATIONSHIPS.indexOf(file.relationship || 'data');
+          if (relation < 0) throw new Error('Invalid attachment relationship');
+          scoped._call('bloodpdf_register_attachment', file.name, file.mimeType || 'application/octet-stream',
+            file.description || '', relation, file.data);
+        }
+        return scoped._render(html, options);
+      } finally {
+        this._e.bloodpdf_destroy(scoped._handle);
+      }
+    }
+    return this._render(html, options);
+  }
+
+  _render(html, options) {
     const t0 = performance.now();
     let size = PAGE_SIZES[options.pageSize] || { width: 0, height: 0 };
     if (options.pageSize === 'Custom') {
@@ -359,30 +393,18 @@ export class BrowserBloodPdfEngine {
         : 0;
     const overrideCss = options.skipPageOverride ? '' : buildPageOverrideCss(options);
     const combinedCss = [options.css || '', overrideCss].filter(Boolean).join('\n\n');
-    const htmlSlice = this._writeBytes(textEncoder.encode(html));
-    const cssSlice = this._writeBytes(textEncoder.encode(combinedCss));
+    const profile = PDF_PROFILES.indexOf(options.pdfStandard || 'none');
+    if (profile < 0) throw new Error('Unsupported PDF profile');
+    const flags = landscape | (options.compress === false ? 2 : 0) | (options.tagged ? 4 : 0) | (profile << 3);
 
+    // All three setters affect only the next render. Always send defaults too,
+    // so a failed call cannot leave stale values on the shared handle.
+    this._call('bloodpdf_set_scale', Number(options.scale ?? 1));
+    this._call('bloodpdf_set_document_options', options.creationDate || '', options.lang || '');
+    this._call('bloodpdf_set_page_templates', options.headerTemplate || '', options.footerTemplate || '');
+    this._call('bloodpdf_render', html, combinedCss, size.width, size.height,
+      margin.top, margin.right, margin.bottom, margin.left, flags);
     try {
-      const rc = Number(
-        this._e.bloodpdf_render(
-          this._handle,
-          htmlSlice.ptr,
-          htmlSlice.len,
-          cssSlice.ptr,
-          cssSlice.len,
-          size.width,
-          size.height,
-          margin.top,
-          margin.right,
-          margin.bottom,
-          margin.left,
-          landscape
-        )
-      );
-      if (rc < 0) {
-        throw new Error(this._readError() || `bloodpdf_render failed (${rc})`);
-      }
-
       const outLen = Number(this._e.bloodpdf_output_len(this._handle)) >>> 0;
       const pageCount = Number(this._e.bloodpdf_page_count(this._handle)) >>> 0;
       const warnings = this._readWarnings();
@@ -399,8 +421,6 @@ export class BrowserBloodPdfEngine {
           this._e.blood_free(outPtr, outLen);
         }
       }
-      this._e.bloodpdf_free_output(this._handle);
-
       return {
         pdf,
         pageCount,
@@ -409,8 +429,7 @@ export class BrowserBloodPdfEngine {
         warnings,
       };
     } finally {
-      this._freeSlice(cssSlice);
-      this._freeSlice(htmlSlice);
+      this._e.bloodpdf_free_output(this._handle);
     }
   }
 }

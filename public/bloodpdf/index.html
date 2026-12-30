@@ -4,12 +4,12 @@
   <base href="/bloodpdf/" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>bloodpdf — Zero-Import Pure-Blood HTML/CSS to PDF Studio</title>
+  <title>bloodpdf — HTML to PDF Studio</title>
   <meta
     name="description"
     content="Live browser HTML/CSS-to-PDF studio powered by bloodpdf.wasm — a pure-Blood (caps: []), zero-unsafe, 0-import WebAssembly PDF 1.7 engine with full UTF-8 TrueType subsetting, CSS Grid/Flexbox, Paged Media, and inline SVG."
   />
-  <meta name="theme-color" content="#070608" />
+  <meta name="theme-color" content="#0e0e11" />
   <link rel="canonical" href="https://ilyasakin.dev/bloodpdf/" />
   <link rel="icon" type="image/png" href="./assets/icon.png" />
 
@@ -33,259 +33,191 @@
   />
   <meta name="twitter:image" content="https://ilyasakin.dev/bloodpdf/assets/banner.png" />
 
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=1.5.0-2" />
 </head>
 <body>
   <canvas id="bg" aria-hidden="true"></canvas>
-  <div class="backdrop-scrim" aria-hidden="true"></div>
-
   <div class="shell">
-    <!-- Top Header -->
     <header class="topbar">
       <div class="brand">
-        <img
-          src="./assets/icon.png"
-          alt="bloodpdf logo"
-          class="brand-icon"
-          width="40"
-          height="40"
-        />
-        <div class="brand-text">
-          <div class="brand-row">
-            <h1>blood<span>pdf</span></h1>
-            <span class="badge badge-version">v1.5.0</span>
-            <span class="badge badge-parity" title="Measured across 29 real-world HTML5/CSS3 & 14-script documents at 150 DPI against Headless Chrome 159 (Mean MAE 0.11)">
-              0.9983 SSIM · Chrome 159 1:1
-            </span>
-            <span class="badge badge-security" title="Verified via WebAssembly.Module.imports(mod).length === 0 and Blood compiler capability system">
-              <span class="sec-shield" aria-hidden="true">◆</span>
-              0 host imports · caps: [] · SSRF-impossible
-            </span>
-          </div>
-          <p class="brand-sub">
-            Pure-Blood HTML5 + CSS3 Paged Media → Deterministic <strong>PDF 1.7</strong> Engine · OpenType GSUB/GPOS &amp; 14 Scripts · PNG/JPEG/BMP/GIF · Vector SVG
-          </p>
-        </div>
+        <img src="./assets/icon.svg" alt="" width="36" height="36" />
+        <h1>blood<span>pdf</span></h1>
+        <span class="badge version">v1.5.0</span>
+        <span class="studio-name">HTML to PDF Studio</span>
       </div>
-
-      <div class="topbar-actions">
-        <div id="runtime-pill" class="runtime-pill is-loading" role="status" aria-live="polite">
-          <span class="dot"></span>
-          <span id="runtime-status-text">Booting bloodpdf.wasm…</span>
+      <div class="actions">
+        <div id="runtime-pill" class="runtime-pill" role="status">
+          <span class="dot"></span><span id="runtime-status-text">Starting…</span>
         </div>
-        <button id="toggle-fluid-btn" class="btn-ghost" type="button" title="Toggle WebGL crimson fluid backdrop">
-          Fluid FX: On
+        <button id="toggle-fluid-btn" class="icon-btn" aria-label="Animated background" title="Toggle animated background" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M2 6q2.5-3 5 0t5 0t5 0t5 0M2 12q2.5-3 5 0t5 0t5 0t5 0M2 18q2.5-3 5 0t5 0t5 0t5 0"/></svg>
         </button>
-        <a
-          class="btn-ghost"
-          href="https://github.com/ilyasakin/bloodpdf"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          GitHub ↗
+        <a class="github" href="https://github.com/ilyasakin/bloodpdf" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9 22v-3c-4 1-4-2-6-2.5M15 22v-3.5c0-1-.2-1.7-1-2.4 3.4-.4 7-1.7 7-7A5.6 5.6 0 0 0 19.5 5c.2-1 .2-2-.2-3-1.5 0-3 .7-4 1.5a13 13 0 0 0-6.6 0C7.6 2.7 6 2 4.7 2a6 6 0 0 0-.2 3A5.6 5.6 0 0 0 3 9.1c0 5.3 3.6 6.6 7 7-.8.7-1 1.4-1 2.4V22"/></svg>
+          <span>GitHub</span>
         </a>
+        <button id="download-btn" class="button primary" disabled>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          Download PDF
+        </button>
       </div>
     </header>
 
-    <!-- Live Telemetry Strip -->
-    <section class="telemetry-bar" aria-label="Live render telemetry">
-      <div class="tele-item tele-highlight">
-        <span class="tele-label">Render Time</span>
-        <span id="tele-time" class="tele-val mono">—</span>
+    <section class="toolbar" aria-label="Document settings">
+      <label class="preset select-wrap">
+        <svg class="icon" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+        <span id="preset-name"></span>
+        <select id="preset-list" aria-label="Document preset"></select>
+      </label>
+      <div class="page-settings" id="page-settings">
+        <label class="opt-field select-wrap">
+          <span>Page size</span>
+          <select id="opt-page-size" title="Auto uses the document’s @page rules">
+            <option value="preset">Auto</option>
+            <option value="A4" title="(210×297mm)">A4</option>
+            <option value="A3" title="(297×420mm)">A3</option>
+            <option value="A5" title="(148×210mm)">A5</option>
+            <option value="B5" title="(176×250mm)">B5</option>
+            <option value="Letter" title="(8.5×11in)">Letter</option>
+            <option value="Legal" title="(8.5×14in)">Legal</option>
+            <option value="Tabloid" title="(11×17in)">Tabloid</option>
+            <option value="Executive" title="(7.25×10.5in)">Executive</option>
+            <option value="Square" title="(210×210mm)">Square</option>
+            <option value="Custom" title="(mm)">Custom</option>
+          </select>
+        </label>
+        <span id="opt-custom-wrap" class="custom-size-wrap" hidden>
+          <input
+            id="opt-custom-w"
+            class="input-sm mono"
+            type="number"
+            min="40"
+            max="2000"
+            step="any" required
+            value="210"
+            aria-label="Custom page width in mm"
+            title="Custom page width (mm)"
+          />
+          <span class="custom-size-sep">×</span>
+          <input
+            id="opt-custom-h"
+            class="input-sm mono"
+            type="number"
+            min="40"
+            max="2000"
+            step="any" required
+            value="297"
+            aria-label="Custom page height in mm"
+            title="Custom page height (mm)"
+          />
+          <span class="custom-size-unit">mm</span>
+        </span>
+        <label class="opt-field select-wrap">
+          <span>Orientation</span>
+          <select id="opt-orientation" title="Auto uses the document’s @page rules">
+            <option value="preset">Auto</option>
+            <option value="portrait">Portrait</option>
+            <option value="landscape">Landscape</option>
+          </select>
+        </label>
+        <label class="opt-field select-wrap">
+          <span>Margin</span>
+          <select id="opt-margin" title="Auto uses the document’s @page rules">
+            <option value="auto">Auto</option>
+            <option value="0mm" title="(Full Bleed)">0mm</option>
+            <option value="6mm" title="(Narrow)">6mm</option>
+            <option value="10mm">10mm</option>
+            <option value="15mm">15mm</option>
+            <option value="20mm">20mm</option>
+            <option value="25mm" title="(Wide)">25mm</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
       </div>
-      <div class="tele-item">
-        <span class="tele-label">PDF Size</span>
-        <span id="tele-size" class="tele-val mono">—</span>
-      </div>
-      <div class="tele-item">
-        <span class="tele-label">Pages</span>
-        <span id="tele-pages" class="tele-val mono">—</span>
-      </div>
-      <div class="tele-item">
-        <span class="tele-label">Wasm Binary</span>
-        <span id="tele-wasm" class="tele-val mono">—</span>
-      </div>
-      <div class="tele-item">
-        <span class="tele-label">Wasm Imports</span>
-        <span id="tele-imports" class="tele-val mono tele-ok">0 (Verified)</span>
-      </div>
-      <div class="tele-item">
-        <span class="tele-label">Deterministic SHA-256</span>
-        <span id="tele-sha" class="tele-val mono">—</span>
+      <button id="setup-btn" class="button" aria-label="PDF settings" title="PDF settings" aria-haspopup="dialog" aria-controls="pdf-settings">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+        <span>PDF settings</span>
+      </button>
+      <div class="render-actions">
+        <label class="live-toggle" title="Automatically render changes">
+          <input id="auto-render-check" type="checkbox" checked />
+          Live
+        </label>
+        <button id="render-btn" class="button render" disabled>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8Z"/></svg>
+          Render <kbd>⌘↵</kbd>
+        </button>
       </div>
     </section>
+    <div class="mobile-switch" role="group" aria-label="Workspace">
+      <button aria-controls="source" aria-pressed="false">Editor</button>
+      <button aria-controls="output" aria-pressed="true">Preview</button>
+    </div>
+    <div id="error-banner" hidden role="alert"></div>
 
-    <!-- Preset Selector Strip -->
-    <nav class="preset-bar" aria-label="Document presets">
-      <div class="preset-bar-label">PRESETS</div>
-      <div id="preset-list" class="preset-list" role="tablist"></div>
-    </nav>
-
-    <!-- Main Split-Pane Studio -->
-    <main class="studio-grid">
-      <!-- Left Pane: Live HTML/CSS Editor + Page Options -->
-      <section class="pane pane-editor" aria-label="HTML and CSS Editor">
+    <main class="studio-grid" data-pane="output">
+      <section id="source" class="pane" aria-label="Source editor">
         <div class="pane-header">
-          <div class="tab-group" role="tablist" aria-label="Editor tabs">
-            <button id="tab-html" class="pane-tab is-active" type="button" role="tab" aria-selected="true">
-              HTML Document
+          <div class="tab-group" role="tablist" aria-label="Editor">
+            <button id="tab-html" role="tab" aria-controls="html-editor" aria-selected="true">
+              <svg class="icon" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5M17 7l5 5-5 5m-3-14-4 18"/></svg>HTML
             </button>
-            <button id="tab-css" class="pane-tab" type="button" role="tab" aria-selected="false">
-              Extra CSS Override
+            <button id="tab-css" role="tab" aria-controls="css-editor" aria-selected="false" tabindex="-1" title="Additional CSS">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M9 3H7a2 2 0 0 0-2 2v4q0 3-3 3 3 0 3 3v4a2 2 0 0 0 2 2h2m6-18h2a2 2 0 0 1 2 2v4q0 3 3 3-3 0-3 3v4a2 2 0 0 1-2 2h-2"/></svg>CSS
             </button>
           </div>
-          <div class="pane-header-right">
-            <span id="editor-stats" class="editor-stats mono">0 chars</span>
-            <label class="toggle-inline" title="Automatically re-render PDF as you type">
-              <input id="auto-render-check" type="checkbox" checked />
-              <span>Live</span>
-            </label>
+          <div class="actions">
+            <button class="icon-btn" id="copy-btn" aria-label="Copy source" title="Copy source">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></svg>
+            </button>
+            <button class="icon-btn" id="reset-btn" aria-label="Reset preset" title="Restore original preset and page settings">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>
+            </button>
           </div>
         </div>
-
-        <!-- Page Options Bar -->
-        <div class="options-bar">
-          <label class="opt-field">
-            <span>Size</span>
-            <select id="opt-page-size" class="select-sm">
-              <option value="preset">Preset (@page)</option>
-              <option value="A4">A4 (210×297mm)</option>
-              <option value="A3">A3 (297×420mm)</option>
-              <option value="A5">A5 (148×210mm)</option>
-              <option value="B5">B5 (176×250mm)</option>
-              <option value="Letter">Letter (8.5×11in)</option>
-              <option value="Legal">Legal (8.5×14in)</option>
-              <option value="Tabloid">Tabloid (11×17in)</option>
-              <option value="Executive">Executive (7.25×10.5in)</option>
-              <option value="Square">Square (210×210mm)</option>
-              <option value="Custom">Custom (mm)</option>
-            </select>
-          </label>
-          <span id="opt-custom-wrap" class="custom-size-wrap" hidden>
-            <input
-              id="opt-custom-w"
-              class="input-sm mono"
-              type="number"
-              min="40"
-              max="2000"
-              step="1"
-              value="210"
-              aria-label="Custom page width in mm"
-              title="Custom page width (mm)"
-            />
-            <span class="custom-size-sep">×</span>
-            <input
-              id="opt-custom-h"
-              class="input-sm mono"
-              type="number"
-              min="40"
-              max="2000"
-              step="1"
-              value="297"
-              aria-label="Custom page height in mm"
-              title="Custom page height (mm)"
-            />
-            <span class="custom-size-unit">mm</span>
-          </span>
-          <label class="opt-field">
-            <span>Orient</span>
-            <select id="opt-orientation" class="select-sm">
-              <option value="preset">Preset (@page)</option>
-              <option value="portrait">Portrait</option>
-              <option value="landscape">Landscape</option>
-            </select>
-          </label>
-          <label class="opt-field">
-            <span>Margin</span>
-            <select id="opt-margin" class="select-sm">
-              <option value="auto">Preset (@page)</option>
-              <option value="0mm">0mm (Full Bleed)</option>
-              <option value="6mm">6mm (Narrow)</option>
-              <option value="10mm">10mm</option>
-              <option value="15mm">15mm</option>
-              <option value="20mm">20mm</option>
-              <option value="25mm">25mm (Wide)</option>
-            </select>
-          </label>
-
-          <div class="options-spacer"></div>
-
-          <button id="reset-btn" class="btn-sm btn-secondary" type="button" title="Restore original preset source">
-            Reset
-          </button>
-          <button id="render-btn" class="btn-sm btn-primary" type="button" title="Render PDF now (⌘/Ctrl + Enter)">
-            Render <kbd>⌘↵</kbd>
-          </button>
-        </div>
-
-        <div class="preset-banner">
-          <span id="preset-desc" class="preset-desc">Loading preset…</span>
-          <span id="fonts-badge" class="badge badge-neutral">Fonts: loading…</span>
-        </div>
-
         <div class="editor-wrap">
-          <textarea
-            id="html-editor"
-            class="code-editor mono"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            autocorrect="off"
-            aria-label="HTML and CSS document source"
-          ></textarea>
-          <textarea
-            id="css-editor"
-            class="code-editor mono"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            autocorrect="off"
-            placeholder="/* Optional extra CSS appended after document styles (e.g. body { font-size: 10pt; }) */"
-            aria-label="Extra CSS override"
-            hidden
-          ></textarea>
+          <pre id="line-numbers" aria-hidden="true"></pre>
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="html-editor" class="code-editor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="HTML document"></textarea>
+          <textarea id="css-editor" class="code-editor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="/* Add CSS after the document styles */" aria-label="Extra CSS override" hidden></textarea>
         </div>
-
-        <div id="error-banner" class="error-banner" hidden role="alert"></div>
+        <div class="pane-footer">
+          <span id="editor-stats"></span>
+          <span id="copy-status" role="status"></span>
+          <span id="cursor"></span>
+        </div>
       </section>
 
-      <!-- Right Pane: Instant Live PDF Preview -->
-      <section class="pane pane-preview" aria-label="Live PDF Preview">
+      <section id="output" class="pane" aria-label="PDF output">
         <div class="pane-header">
-          <div class="tab-group" role="tablist" aria-label="Preview view modes">
-            <button id="view-pdf-btn" class="pane-tab is-active" type="button" role="tab" aria-selected="true">
-              Live PDF Preview
+          <div class="tab-group" role="tablist" aria-label="PDF views">
+            <button id="view-pdf-btn" role="tab" aria-controls="pdf-stage" aria-selected="true">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></svg>PDF Preview
             </button>
-            <button id="view-inspect-btn" class="pane-tab" type="button" role="tab" aria-selected="false">
-              PDF 1.7 Inspector
+            <button id="view-inspect-btn" role="tab" aria-controls="inspect-stage" aria-selected="false" tabindex="-1">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 10.5h5m-2.5-2.5v5"/></svg>Inspector
             </button>
           </div>
-          <div class="preview-actions">
-            <button id="open-tab-btn" class="btn-sm btn-secondary" type="button" disabled title="Open generated PDF in a new browser tab">
-              Open Tab ↗
+          <div class="actions">
+            <button id="viewer-tools" hidden class="icon-btn" aria-label="Browser PDF toolbar" title="Toggle browser PDF toolbar" aria-pressed="false">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M7 7h.1M10 7h.1"/></svg>
             </button>
-            <button id="download-btn" class="btn-sm btn-primary" type="button" disabled title="Download generated PDF file">
-              Download PDF ↓
+            <button id="open-tab-btn" class="icon-btn" disabled aria-label="Open PDF in new tab" title="Open PDF in new tab">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M13 4h7v7M20 4 10 14M9 5H4v15h15v-5"/></svg>
             </button>
           </div>
         </div>
-
-        <!-- Native Browser PDF Viewer -->
-        <div id="pdf-stage" class="pdf-stage">
-          <iframe
-            id="pdf-frame"
-            class="pdf-frame"
-            title="Live rendered PDF preview"
-          ></iframe>
+        <div id="pdf-stage">
+          <iframe id="pdf-frame" title="Rendered PDF"></iframe>
           <div id="pdf-fallback" class="pdf-fallback" hidden>
             <div class="fallback-card">
               <div class="fallback-icon">PDF</div>
-              <h3>PDF Generated Successfully</h3>
+              <h3>PDF ready</h3>
               <p id="fallback-meta" class="mono">—</p>
-              <p class="muted">Your browser does not embed inline PDFs inside frames. Use the buttons below to open or save the generated file.</p>
+              <p class="muted">Open or download the PDF to view it in this browser.</p>
               <div class="fallback-btns">
-                <button id="fallback-open-btn" class="btn-sm btn-secondary" type="button">Open in New Tab</button>
-                <button id="fallback-dl-btn" class="btn-sm btn-primary" type="button">Download PDF</button>
+                <button id="fallback-open-btn" class="button" type="button">Open in New Tab</button>
+                <button id="fallback-dl-btn" class="button primary" type="button">Download PDF</button>
               </div>
             </div>
           </div>
@@ -293,6 +225,7 @@
 
         <!-- Structural PDF 1.7 Inspector View -->
         <div id="inspect-stage" class="inspect-stage" hidden>
+          <div id="output-summary" class="inspect-block"></div>
           <div class="inspect-grid">
             <div class="inspect-card">
               <span class="inspect-lbl">PDF Header</span>
@@ -322,8 +255,8 @@
 
           <div class="inspect-block">
             <div class="inspect-block-head">
-              <span>Full SHA-256 Digest (100% Deterministic Across Native &amp; Wasm)</span>
-              <span id="insp-xref" class="badge badge-ok">xref + %%EOF valid</span>
+              <span>SHA-256 digest</span>
+              <span id="insp-xref" class="badge">—</span>
             </div>
             <code id="insp-sha-full" class="sha-code">—</code>
           </div>
@@ -339,31 +272,155 @@
           <div class="inspect-block">
             <div class="inspect-block-head">
               <span>Raw PDF Header &amp; Trailer Preview</span>
-              <span class="muted mono">PDF 1.7</span>
+              <span class="mono">PDF 1.7</span>
             </div>
             <pre id="insp-raw" class="inspect-pre">—</pre>
           </div>
+
+          <div class="inspect-block">
+            <div class="inspect-block-head">WebAssembly engine</div>
+            <div>Binary <span id="tele-wasm"></span> · Host imports <span id="tele-imports"></span></div>
+            <div id="fonts-badge"></div>
+            <div id="preset-desc"></div>
+          </div>
+        </div>
+        <div class="pane-footer">
+          <span class="status" role="status" id="render-status">Loading…</span>
+          <span id="tele-pages"></span>
+          <span id="tele-scale" title="Print scale of the rendered PDF">—</span>
+          <span id="tele-size"></span>
         </div>
       </section>
     </main>
 
-    <footer class="footer" style="flex-wrap:wrap;gap:8px 14px;">
-      <span>
-        Built in pure <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a> (<code>caps: []</code>, zero <code>unsafe</code>) · <strong>0 Wasm host imports</strong>
-      </span>
-      <span class="mono" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
-        <strong>Install:</strong>
-        <a href="https://www.npmjs.com/package/bloodpdf" target="_blank" rel="noopener noreferrer">npm <code>npm i bloodpdf</code></a> ·
-        <a href="https://pypi.org/project/bloodpdf/" target="_blank" rel="noopener noreferrer">PyPI <code>pip install bloodpdf</code></a> ·
-        <a href="https://www.nuget.org/packages/BloodPdf" target="_blank" rel="noopener noreferrer">NuGet <code>BloodPdf</code></a> ·
-        <a href="https://github.com/ilyasakin/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew <code>brew install ilyasakin/tap/bloodpdf</code></a>
-      </span>
-      <span class="muted">
-        Fonts: IBM Plex (<a href="./fonts/OFL-IBM-Plex.txt" target="_blank" rel="noopener noreferrer">SIL OFL 1.1</a>) · Noto Sans (<a href="./fonts/OFL-Noto-Sans.txt" target="_blank" rel="noopener noreferrer">SIL OFL 1.1</a>, lazy-loaded)
-      </span>
+    <footer class="footer">
+      <span>Built with <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a> · Runs locally in your browser</span>
+      <div>
+        <a href="https://www.npmjs.com/package/bloodpdf">npm</a>
+        <a href="https://pypi.org/project/bloodpdf/">PyPI</a>
+        <a href="https://www.nuget.org/packages/BloodPdf">NuGet</a>
+        <a href="https://github.com/ilyasakin/homebrew-tap">Homebrew</a>
+      </div>
+      <span>Fonts <a href="./fonts/OFL-IBM-Plex.txt" target="_blank">IBM Plex</a> · <a href="./fonts/OFL-Noto-Sans.txt" target="_blank">Noto Sans</a></span>
     </footer>
   </div>
-
-  <script type="module" src="./app.js"></script>
+  <dialog id="pdf-settings" aria-labelledby="settings-title">
+    <form id="settings-form" novalidate>
+      <header>
+        <h2 id="settings-title">PDF settings</h2>
+        <button type="button" class="icon-btn" id="close-settings" aria-label="Close without applying">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="settings-nav" role="group" aria-label="PDF settings sections">
+        <button type="button" aria-controls="settings-output" aria-pressed="true">Output</button>
+        <button type="button" aria-controls="settings-page" aria-pressed="false">Page</button>
+        <button type="button" aria-controls="settings-templates" aria-pressed="false">Templates</button>
+        <button type="button" aria-controls="settings-files" aria-pressed="false">Files</button>
+      </div>
+      <div class="settings-body">
+        <section id="settings-output">
+          <div class="settings-row">
+            <label>PDF standard
+              <select id="opt-standard" name="pdfStandard">
+                <option value="none">PDF 1.7</option>
+                <optgroup label="Archiving">
+                  <option value="pdfa-2b">PDF/A-2b</option>
+                  <option value="pdfa-2u">PDF/A-2u</option>
+                  <option value="pdfa-2a">PDF/A-2a</option>
+                </optgroup>
+                <optgroup label="Archiving with attachments">
+                  <option value="pdfa-3b">PDF/A-3b</option>
+                  <option value="pdfa-3u">PDF/A-3u</option>
+                  <option value="pdfa-3a">PDF/A-3a</option>
+                </optgroup>
+                <option value="pdfua-1">PDF/UA-1</option>
+              </select>
+            </label>
+            <div class="scale-field">
+              <label for="opt-scale">Print scale (%)</label>
+              <div>
+                <input id="scale-slider" type="range" min="10" max="200" value="100" aria-label="Print scale in percent" />
+                <input id="opt-scale" name="scale" type="number" min="10" max="200" step="any" value="100" required />
+              </div>
+            </div>
+          </div>
+          <p id="profile-hint"></p>
+          <div class="pdf-switches">
+            <label><span>Compress page content<small>Reduce PDF size with Flate compression.</small></span>
+              <input type="checkbox" name="compress" id="opt-compress" checked />
+            </label>
+            <label><span>Tagged PDF<small id="tag-hint">Include structure for screen readers.</small></span>
+              <input type="checkbox" name="tagged" id="opt-tagged" />
+            </label>
+          </div>
+          <div class="settings-row">
+            <label>Document language
+              <input id="opt-lang" name="lang" placeholder="From HTML" spellcheck="false" />
+              <small>BCP 47, e.g. tr-TR</small>
+            </label>
+            <label>Creation date
+              <input id="opt-creation-date" name="creationDate" placeholder="2026-01-01T00:00:00Z" spellcheck="false" />
+              <small id="date-hint">ISO 8601 with time zone</small>
+            </label>
+          </div>
+        </section>
+        <section id="settings-page" hidden>
+          <div class="settings-row">
+            <label>Page size<select name="size"></select></label>
+            <label>Orientation<select name="orientation"></select></label>
+          </div>
+          <div id="settings-dimensions" class="settings-row" hidden>
+            <label>Width (mm)<input name="width" type="number" required min="40" max="2000" step="any" value="210" /></label>
+            <label>Height (mm)<input name="height" type="number" required min="40" max="2000" step="any" value="297" /></label>
+          </div>
+          <label>Margins<select name="margin"></select></label>
+          <div id="settings-margins" class="settings-row" hidden>
+            <label>Top (mm)<input type="number" name="top" min="0" step="any" value="15" required /></label>
+            <label>Right (mm)<input type="number" name="right" min="0" step="any" value="15" required /></label>
+            <label>Bottom (mm)<input type="number" name="bottom" min="0" step="any" value="15" required /></label>
+            <label>Left (mm)<input type="number" name="left" min="0" step="any" value="15" required /></label>
+          </div>
+          <p>Auto uses the document’s @page rules. Leave enough margin for the header and footer.</p>
+        </section>
+        <section id="settings-templates" hidden>
+          <p>Set a font size in each template. These print alongside any existing @page headers and footers.</p>
+          <label>Header HTML
+            <textarea name="headerTemplate" id="opt-header" rows="3" spellcheck="false" placeholder="Optional header"></textarea>
+          </label>
+          <button type="button" class="insert-template" data-field="headerTemplate">Insert document title</button>
+          <label>Footer HTML
+            <textarea name="footerTemplate" id="opt-footer" rows="3" spellcheck="false" placeholder="Optional footer"></textarea>
+          </label>
+          <button type="button" class="insert-template" data-field="footerTemplate">Insert page numbers</button>
+        </section>
+        <section id="settings-files" hidden>
+          <p>Files stay in this tab and apply only to the current preset.</p>
+          <div class="file-group" data-type="attachments">
+            <label>Attachments<input type="file" id="opt-attachments" multiple /></label>
+            <small id="attachment-hint">Embed files such as invoice XML in the PDF.</small>
+            <div class="file-list"></div>
+          </div>
+          <div class="file-group" data-type="fonts">
+            <label>Custom fonts<input type="file" id="opt-fonts" multiple accept=".ttf,.woff" /></label>
+            <small>Use the family name in CSS. Supports TTF and WOFF 1.</small>
+            <div class="file-list"></div>
+          </div>
+          <div class="file-group" data-type="images">
+            <label>Images<input type="file" id="opt-images" multiple accept=".png,.jpg,.jpeg,.bmp,.gif" /></label>
+            <small>Reference the filename in HTML, e.g. &lt;img src="logo.png"&gt;.</small>
+            <div class="file-list"></div>
+          </div>
+        </section>
+      </div>
+      <div id="settings-error" role="alert" hidden></div>
+      <footer>
+        <button type="button" id="settings-reset">Reset settings</button>
+        <button type="button" class="button" id="settings-cancel">Cancel</button>
+        <button type="submit" class="button primary" id="settings-apply">Apply settings</button>
+      </footer>
+    </form>
+  </dialog>
+  <script type="module" src="./app.js?v=1.5.0-2"></script>
 </body>
 </html>
