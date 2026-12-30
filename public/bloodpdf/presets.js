@@ -4236,6 +4236,483 @@ export const PRESETS = [
     landscape: false,
     html: PRESET_WORLD_SCRIPTS_HTML,
   },
+  {
+    id: 'gcpm',
+    index: 14,
+    name: 'CSS GCPM Level 3 Publishing Specimen',
+    shortName: 'CSS GCPM 3',
+    tag: 'Footnotes · TOC · Running',
+    description: 'Complete W3C CSS GCPM Level 3 publishing showcase: footnotes (@footnote, ::footnote-call/marker, inline/compact & per-page reset), running elements (element()), string-set/bookmark content(before|after|first-letter), auto TOC (target-counter/text + LTR & RTL leader()), CSS bookmarks (levels 1..7, open/closed) & @page :nth(An+B of group).',
+    pageSize: 'A4',
+    landscape: false,
+    html: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CSS GCPM Level 3 — Publishing Specimen</title>
+  <meta name="author" content="bloodpdf Publishing Engine" />
+  <style>
+    @page {
+      size: A4;
+      margin: 22mm 18mm 22mm 18mm;
+      @top-center {
+        content: element(doc-header);
+        vertical-align: bottom;
+        padding-bottom: 4pt;
+      }
+      @bottom-left {
+        content: string(section-title, last);
+        font-family: "IBM Plex Sans", sans-serif;
+        font-size: 7.5pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 7.5pt;
+        color: #475569;
+      }
+      @footnote {
+        border-top: 0.75pt solid #94a3b8;
+        padding-top: 5pt;
+        margin-top: 10pt;
+      }
+    }
+
+    @page :first {
+      @top-center { content: none; }
+      @bottom-left { content: "W3C CSS GCPM Level 3 · Zero-Flag Opt-In"; }
+    }
+
+    @page :nth(2) {
+      @top-right {
+        content: "@page :nth(2)";
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 7pt;
+        color: #c8102e;
+        vertical-align: bottom;
+        padding-bottom: 5pt;
+      }
+    }
+
+    @page :nth(2n+1) {
+      @bottom-center {
+        content: "odd · :nth(2n+1)";
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 6.8pt;
+        color: #94a3b8;
+      }
+    }
+
+    @page :first {
+      @bottom-center { content: none; }
+    }
+
+    @page dense-notes {
+      counter-reset: footnote;
+      @footnote {
+        border-top: 0.75pt solid #c8102e;
+        background-color: #fff8f8;
+        padding: 6pt 8pt;
+        margin-top: 10pt;
+      }
+    }
+
+    @page :nth(1 of dense-notes) {
+      @top-right {
+        content: ":nth(1 of dense-notes)";
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 7pt;
+        color: #0369a1;
+        vertical-align: bottom;
+        padding-bottom: 5pt;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.55;
+      color: #0f172a;
+      counter-reset: chapter;
+    }
+
+    /* Running HTML header pulled into @page @top-center via content: element(doc-header) */
+    .running-header {
+      position: running(doc-header);
+      font-size: 8pt;
+      color: #334155;
+      border-bottom: 0.5pt solid #cbd5e1;
+      padding-bottom: 3pt;
+    }
+    .running-badge {
+      display: inline-block;
+      background: #c8102e;
+      color: #ffffff;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 6.5pt;
+      font-weight: 700;
+      padding: 1pt 4pt;
+      border-radius: 2pt;
+      margin-right: 5pt;
+    }
+
+    /* Cover & Automatic Table of Contents */
+    .cover-banner {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 20pt 22pt;
+      border-radius: 6pt;
+      border-left: 5pt solid #c8102e;
+      margin-bottom: 18pt;
+    }
+    .cover-kicker {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 7.5pt;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #fda4af;
+      margin: 0 0 6pt 0;
+    }
+    .cover-title {
+      font-size: 20pt;
+      line-height: 1.2;
+      margin: 0 0 6pt 0;
+      color: #ffffff;
+      bookmark-level: none;
+    }
+    .cover-sub {
+      margin: 0;
+      font-size: 9.5pt;
+      color: #cbd5e1;
+    }
+    .cover-banner code {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fda4af;
+    }
+
+    .toc-card {
+      border: 0.75pt solid #e2e8f0;
+      border-radius: 6pt;
+      padding: 14pt 16pt;
+      background: #f8fafc;
+      margin-bottom: 14pt;
+    }
+    .toc-title {
+      font-size: 11pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #0f172a;
+      margin: 0 0 10pt 0;
+      padding-bottom: 5pt;
+      border-bottom: 1pt solid #cbd5e1;
+      bookmark-level: none;
+    }
+    .toc-item {
+      display: block;
+      text-decoration: none;
+      color: #0f172a;
+      font-size: 9.5pt;
+      padding: 3.5pt 0;
+    }
+    .toc-item::before {
+      content: target-counter(attr(href), chapter) ". " target-text(attr(href)) " ";
+      font-weight: 600;
+    }
+    .toc-item::after {
+      content: " " leader(dotted) " " target-counter(attr(href), page);
+      color: #475569;
+    }
+    .toc-sub {
+      display: block;
+      text-decoration: none;
+      color: #475569;
+      font-size: 8.8pt;
+      padding: 2pt 0 2pt 16pt;
+    }
+    .toc-sub::before {
+      content: target-counter(attr(href), chapter) "." target-counter(attr(href), section) " " target-text(attr(href)) " ";
+    }
+    .toc-sub::after {
+      content: " " leader(dotted) " " target-counter(attr(href), page);
+      color: #64748b;
+    }
+    .toc-rtl {
+      display: block;
+      direction: rtl;
+      text-decoration: none;
+      color: #0369a1;
+      font-size: 8.6pt;
+      margin-top: 6pt;
+      padding-top: 5pt;
+      border-top: 0.5pt dashed #cbd5e1;
+    }
+    .toc-rtl::before {
+      content: "\\200F RTL BiDi Leader · " target-text(attr(href)) " ";
+      font-weight: 600;
+    }
+    .toc-rtl::after {
+      content: "\\200F " leader(dotted) " \\200F" target-counter(attr(href), page);
+      color: #475569;
+    }
+
+    .xref-note {
+      font-size: 8.8pt;
+      color: #334155;
+      background: #fff1f2;
+      border-left: 3pt solid #c8102e;
+      padding: 8pt 10pt;
+      border-radius: 3pt;
+    }
+    .xref-inline::after {
+      content: "“" target-text("#ch3") "” (page " target-counter("#ch3", page, lower-roman) " / p." target-counter("#ch3", page) ")";
+      font-weight: 600;
+      color: #9f1239;
+    }
+
+    /* Chapters, Bookmarks & Running Strings */
+    .chapter {
+      break-before: page;
+      counter-increment: chapter;
+      counter-reset: section;
+    }
+    .chapter-dense {
+      page: dense-notes;
+      counter-increment: chapter;
+      counter-reset: section;
+    }
+    h2.ch-heading {
+      font-size: 14pt;
+      color: #0f172a;
+      margin: 0 0 10pt 0;
+      padding-bottom: 5pt;
+      border-bottom: 1.25pt solid #c8102e;
+      string-set: section-title content();
+      bookmark-level: 1;
+      bookmark-label: "Ch. " counter(chapter) ": " content();
+      bookmark-state: open;
+    }
+    h2.ch-heading.closed-bm {
+      bookmark-state: closed;
+    }
+    h2#ch3::before {
+      content: "§ ";
+      color: #c8102e;
+    }
+    h2#ch3::after {
+      content: " [W3C]";
+      font-size: 8.5pt;
+      font-weight: 600;
+      color: #64748b;
+    }
+    h2#ch3 {
+      string-set: section-title content(before) content(first-letter) " · " content() content(after);
+      bookmark-label: content(before) content() content(after);
+    }
+    h3.sec-heading {
+      font-size: 10.5pt;
+      color: #1e293b;
+      margin: 12pt 0 5pt 0;
+      counter-increment: section;
+      bookmark-level: 2;
+      bookmark-label: attr(data-bm);
+    }
+    .deep-bm {
+      font-size: 8.5pt;
+      color: #475569;
+      background: #f8fafc;
+      border-left: 2.5pt solid #0369a1;
+      padding: 6pt 9pt;
+      margin-top: 10pt;
+      border-radius: 2pt;
+      bookmark-level: 7;
+      bookmark-label: attr(data-bm);
+    }
+    p { margin: 0 0 8pt 0; text-align: justify; }
+
+    /* Footnotes */
+    .fn {
+      float: footnote;
+      font-size: 8pt;
+      line-height: 1.4;
+      color: #334155;
+      text-align: left;
+    }
+    .fn-inline {
+      float: footnote;
+      footnote-display: inline;
+      font-size: 8pt;
+      line-height: 1.4;
+      color: #334155;
+    }
+    .fn-compact {
+      float: footnote;
+      footnote-display: compact;
+      font-size: 8pt;
+      line-height: 1.4;
+      color: #334155;
+    }
+    ::footnote-call {
+      content: counter(footnote);
+      font-size: 0.72em;
+      font-weight: 700;
+      vertical-align: super;
+      color: #c8102e;
+    }
+    ::footnote-marker {
+      content: counter(footnote) ". ";
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    /* Feature Summary Table */
+    table.spec-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.3pt;
+      margin-top: 8pt;
+    }
+    table.spec-tbl th {
+      background: #0f172a;
+      color: #ffffff;
+      text-align: left;
+      padding: 5.5pt 7pt;
+      font-weight: 600;
+    }
+    table.spec-tbl td {
+      border-bottom: 0.5pt solid #cbd5e1;
+      padding: 5pt 7pt;
+      vertical-align: top;
+    }
+    table.spec-tbl tr:nth-child(even) td { background: #f8fafc; }
+    code {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 7.8pt;
+      background: #f1f5f9;
+      padding: 0.5pt 3pt;
+      border-radius: 2pt;
+      color: #be123c;
+    }
+  </style>
+</head>
+<body>
+  <div class="running-header">
+    <span class="running-badge">GCPM 3</span>
+    <strong>bloodpdf</strong> — W3C CSS Generated Content for Paged Media Specimen
+  </div>
+
+  <!-- PAGE 1: COVER + AUTOMATIC TABLE OF CONTENTS -->
+  <div class="cover-banner">
+    <p class="cover-kicker">W3C CSS GCPM Level 3 · Zero-Import Wasm · Deterministic PDF 1.7</p>
+    <h1 class="cover-title">CSS Paged Media &amp; GCPM Level 3</h1>
+    <p class="cover-sub">Footnotes, Running Elements, Automatic Cross-Reference TOC with Leaders, CSS Bookmarks &amp; <code>@page :nth()</code> — all computed natively inside pure Blood.</p>
+  </div>
+
+  <div class="toc-card">
+    <div class="toc-title">Automatic Table of Contents</div>
+    <a class="toc-item" href="#ch1"></a>
+    <a class="toc-sub" href="#s1-1"></a>
+    <a class="toc-sub" href="#s1-2"></a>
+    <a class="toc-item" href="#ch2"></a>
+    <a class="toc-sub" href="#s2-1"></a>
+    <a class="toc-item" href="#ch3"></a>
+    <a class="toc-rtl" dir="rtl" href="#ch3"></a>
+  </div>
+
+  <div class="xref-note">
+    <strong>Live Cross-Reference:</strong> Jump directly to <span class="xref-inline"></span>, or inspect the W3C specification at
+    <a href="https://www.w3.org/TR/css-gcpm-3/" style="color:#c8102e;">w3.org/TR/css-gcpm-3</a>.
+    Every page number and dotted leader above is resolved automatically by <code>bloodpdf</code>’s two-pass anchor resolver.
+  </div>
+
+  <!-- PAGE 2: FOOTNOTES + RUNNING HEADER + @page :nth(2) -->
+  <section class="chapter">
+    <h2 id="ch1" class="ch-heading">Footnotes &amp; Dynamic Bottom Areas</h2>
+    <p>
+      Academic papers, legal briefs, and regulatory filings require true paged-media footnotes that sit at the bottom of the exact page where they are cited<span class="fn">Declared with standard <code>float: footnote</code>; the element is lifted out of the paragraph flow, leaving an inline <code>::footnote-call</code> superscript in place.</span>.
+      Unlike fixed footers, the <code>@footnote</code> area shrinks the body height dynamically so main prose never collides with citation text<span class="fn">Styled via <code>@page { @footnote { border-top: 0.75pt solid #94a3b8; padding-top: 5pt; margin-top: 10pt; } }</code>.</span>.
+    </p>
+
+    <h3 id="s1-1" class="sec-heading" data-bm="1.1 Call &amp; Marker Pseudo-Elements">Call &amp; Marker Pseudo-Elements</h3>
+    <p>
+      Both the in-text citation and the bottom-of-page marker are independently styleable using <code>::footnote-call</code> and <code>::footnote-marker</code>, driven by the automatic <code>counter(footnote)</code> counter<span class="fn">PDF/UA-1 tagged renders automatically map every <code>float: footnote</code> element to a semantic <code>/Note</code> structure tag.</span>.
+      When a citation near the bottom of a page would push the combined body line and footnote past the page area, <code>bloodpdf</code> advances both together onto the next page.
+    </p>
+
+    <h3 id="s1-2" class="sec-heading" data-bm="1.2 Running Headers &amp; Strings">Running Headers &amp; Dynamic Strings</h3>
+    <p>
+      Look at the top and bottom margins of this page: the rich HTML badge header is pulled from <code>position: running(doc-header)</code> via <code>content: element(doc-header)</code>, the bottom-left chapter title comes from <code>string-set: section-title content()</code>, and the top-right crimson tag is injected solely on page 2 by <code>@page :nth(2)</code>.
+    </p>
+  </section>
+
+  <!-- PAGE 3: NAMED PAGE PER-PAGE COUNTER RESET + INLINE FOOTNOTES + CLOSED BOOKMARKS -->
+  <section class="chapter-dense">
+    <h2 id="ch2" class="ch-heading closed-bm">Inline Footnotes, Per-Page Reset &amp; Bookmarks</h2>
+    <p>
+      This chapter switches to the named page <code>page: dense-notes</code>, which declares <code>@page dense-notes { counter-reset: footnote; }</code>, a tinted <code>@footnote</code> box, and a page-group selector <code>@page :nth(1 of dense-notes)</code> shown in the top-right margin. Notice that footnote numbering restarts cleanly at <strong>1</strong> on this page<span class="fn-inline">First inline note (<code>footnote-display: inline</code>).</span>, while consecutive short notes pack side-by-side<span class="fn-inline">Second inline note.</span> and <code>footnote-display: compact</code> notes automatically share a row when they fit<span class="fn-compact">Compact note A.</span> on one line<span class="fn-compact">Compact note B.</span>.
+    </p>
+
+    <h3 id="s2-1" class="sec-heading" data-bm="2.1 Collapsed PDF Outlines">Collapsed PDF Outlines &amp; Custom Labels</h3>
+    <p>
+      In your PDF viewer’s outline panel, Chapter 1 opens expanded (<code>bookmark-state: open</code>) with formatted labels via <code>bookmark-label: "Ch. " counter(chapter) ": " content()</code>, while Chapter 2 starts collapsed (<code>bookmark-state: closed</code>, emitting a negative <code>/Count</code> in PDF <code>/Outlines</code>) and the cover title is omitted via <code>bookmark-level: none</code>.
+    </p>
+    <p>
+      Notice also the bottom-center margin box on this odd page (page 3): <code>@page :nth(2n+1)</code> automatically targets every odd page after the cover without affecting even pages.
+    </p>
+    <div class="deep-bm" data-bm="Deep Outline Level 7 (GCPM §6)">
+      <strong>Deep Bookmark Level (&gt; 6):</strong> This callout declares <code>bookmark-level: 7</code> (no 6-level HTML heading cap) and is emitted directly into the PDF <code>/Outlines</code> tree.
+    </div>
+  </section>
+
+  <!-- PAGE 4: FEATURE MATRIX + BACK-REFERENCE -->
+  <section class="chapter">
+    <h2 id="ch3" class="ch-heading">CSS GCPM Level 3 Reference Matrix</h2>
+    <p>
+      Every feature demonstrated in this document is 100% opt-in CSS — documents that do not use GCPM rules incur zero overhead and preserve exact Chromium 159 parity<span class="fn">Back-reference check: Chapter 1 begins on page 2, verified by <code>target-counter</code> on page 1.</span>.
+    </p>
+    <table class="spec-tbl">
+      <thead>
+        <tr>
+          <th style="width: 24%;">Module</th>
+          <th style="width: 38%;">CSS Syntax</th>
+          <th style="width: 38%;">Behavior in bloodpdf</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Footnotes</strong></td>
+          <td><code>float: footnote</code>, <code>@footnote</code>, <code>::footnote-call</code>, <code>::footnote-marker</code>, <code>footnote-display</code>, <code>footnote-policy</code></td>
+          <td>Dynamic bottom-area shrinking, overflow convergence, <code>max-height</code> deferral, per-page <code>counter-reset: footnote</code>, PDF/UA-1 <code>/Note</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Running Elements</strong></td>
+          <td><code>position: running(name)</code>, <code>content: element(name, first|start|last|first-except)</code></td>
+          <td>Lifts rich HTML/CSS headers &amp; footers out of flow and paints them inside any of the 16 <code>@page</code> margin boxes.</td>
+        </tr>
+        <tr>
+          <td><strong>Cross-References</strong></td>
+          <td><code>target-counter()</code>, <code>target-counters()</code>, <code>target-text()</code></td>
+          <td>Resolves target section counters, DOM/pseudo text, and 2-pass exact page numbers (decimal, roman, alpha).</td>
+        </tr>
+        <tr>
+          <td><strong>Leaders</strong></td>
+          <td><code>leader(dotted | solid | space | "...")</code></td>
+          <td>Right-aligned grid tiling so TOC dot leaders line up vertically across every row.</td>
+        </tr>
+        <tr>
+          <td><strong>Bookmarks &amp; :nth()</strong></td>
+          <td><code>bookmark-level</code>, <code>bookmark-label</code>, <code>bookmark-state</code>, <code>@page :nth(An+B)</code></td>
+          <td>Custom hierarchical PDF <code>/Outlines</code> with negative <code>/Count</code> for closed nodes &amp; An+B page selectors.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</body>
+</html>`,
+  },
 ];
 
 export function getPresetById(id) {

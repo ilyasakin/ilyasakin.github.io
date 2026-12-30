@@ -4,14 +4,14 @@
  * Boots `bloodpdf.wasm` (verified 0 host imports), loads bundled SIL OFL 1.1
  * IBM Plex Sans & Mono UTF-8 fonts once onto the engine handle, lazy-loads
  * compact SIL OFL 1.1 Noto Sans script fonts on demand whenever RTL or
- * non-Latin world scripts are detected, and renders any of the 13 presets or
+ * non-Latin world scripts are detected, and renders any of the 14 presets or
  * user-edited HTML/CSS to deterministic PDF 1.7 live.
  */
-import { setupPdfSettings } from './settings.js?v=1.6.0';
-import { setupEditor } from './editor.js?v=1.6.0';
+import { setupPdfSettings } from './settings.js?v=1.7.0';
+import { setupEditor } from './editor.js?v=1.7.0';
 import { mountCrimsonFluid } from './crimson-fluid.js';
-import { PRESETS, getPresetById } from './presets.js';
-import { inspectPdfBytes, loadBrowserEngine, sha256Hex } from './wasm-client.js?v=1.6.0';
+import { PRESETS, getPresetById } from './presets.js?v=1.7.0';
+import { inspectPdfBytes, loadBrowserEngine, sha256Hex } from './wasm-client.js?v=1.7.0';
 
 const BUNDLED_FONTS = [
   { family: 'IBM Plex Sans', weight: 400, style: 'normal', url: './fonts/IBMPlexSans-Regular.ttf' },
@@ -541,7 +541,7 @@ async function boot() {
 
   try {
     setRuntimeStatus('loading', 'Loading engine…');
-    const engine = await loadBrowserEngine('./bloodpdf.wasm?v=1.6.0');
+    const engine = await loadBrowserEngine('./bloodpdf.wasm?v=1.7.0');
     state.engine = engine;
 
     els.teleWasm.textContent = fmtKb(engine.wasmBytesLength);
