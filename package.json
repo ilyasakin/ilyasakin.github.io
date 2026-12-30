@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/ensure-public-base-href.mjs && next build",
     "start": "next start",
     "lint": "eslint .",
     "svgr": "svgr --typescript assets/icons --icon --replace-attr-values \"#000=currentColor\" -d components/icons",
