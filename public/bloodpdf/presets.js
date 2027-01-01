@@ -2258,7 +2258,7 @@ const PRESET_SPEC_HTML = `<!doctype html>
   </div>
   <p>When compiled to WebAssembly, <code>WebAssembly.Module.imports(mod).length === 0</code> holds strictly. Even malicious HTML containing <code>&lt;img src="http://169.254.169.254/latest/meta-data/"&gt;</code> or <code>&lt;link href="file:///etc/passwd"&gt;</code> cannot perform I/O because no host import exists to invoke.</p>
 
-  <pre><code>// core/package.blood — enforced at compile time by Blood 0.0.25
+  <pre><code>// core/package.blood — enforced at compile time by Blood 0.0.29
 package bloodpdf {
   version: "1.0.0",
   caps: [],        // ZERO host capabilities: no Fs, no Net, no Env, no Clock
