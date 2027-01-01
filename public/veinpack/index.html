@@ -4,8 +4,12 @@
   <base href="/veinpack/" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none';"
+  />
   <title>veinpack Studio — Pure-Blood Zero-Import Wasm Bundler</title>
-  <meta name="description" content="Zero-dependency Pure-Blood Webpack-compatible JS/TS/JSX/CSS bundler running live in zero-import WebAssembly." />
+  <meta name="description" content="Zero-dependency Pure-Blood JS/TS/JSX/CSS/SCSS/Wasm bundler running client-side in zero-import WebAssembly." />
   <link rel="icon" type="image/png" href="assets/icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -109,6 +113,16 @@
           <span class="metric-label">WASM</span>
           <span class="metric-value mono" id="metric-wasm-size">—</span>
         </div>
+        <button
+          class="metric-chip metric-stream-btn"
+          id="metric-stream-chip"
+          type="button"
+          title="Zero-JSON VPS1/VPO1 Binary Streaming Wasm ABI (64 KiB chunk pull). Auto-enabled on large/benchmark projects; click to force for all presets."
+        >
+          <span class="stream-dot" aria-hidden="true"></span>
+          <span class="metric-label">STREAM</span>
+          <span class="metric-value" id="metric-stream-mode">O(1) Binary Stream</span>
+        </button>
       </div>
 
       <!-- Bundler Options Bar -->
@@ -136,6 +150,10 @@
         <label class="toggle-chip">
           <input type="checkbox" id="opt-split" checked />
           <span>Split Chunks</span>
+        </label>
+        <label class="toggle-chip toggle-aot" title="Total AOT (Default-ON in prod): whole-program dead class method pruning, aggressive inlining &amp; constant folding (uncheck = --no-aot)">
+          <input type="checkbox" id="opt-aot" checked />
+          <span>Total AOT</span>
         </label>
 
         <div class="option-group">
@@ -248,8 +266,11 @@
             <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="analyzer" id="tab-btn-analyzer">
               Analyzer
             </button>
+            <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="zerotrust" id="tab-btn-zerotrust">
+              Zero-Trust <span class="tab-badge tab-badge-zt" id="tab-badge-zerotrust">PASS</span>
+            </button>
             <button type="button" class="out-tab" role="tab" aria-selected="false" data-tab="preview" id="tab-btn-preview">
-              Preview &amp; Console <span class="tab-badge tab-badge-live" id="tab-badge-preview">LIVE</span>
+              Preview <span class="tab-badge tab-badge-live" id="tab-badge-preview">LIVE</span>
             </button>
           </div>
           <div class="output-header-actions">
@@ -323,6 +344,21 @@
             <div id="analyzer-stage" class="analyzer-stage"></div>
             <div id="analyzer-tooltip" class="analyzer-tooltip" hidden></div>
           </div>
+        </div>
+
+        <!-- Tab Panel: Zero-Trust Audit & SRI Provenance -->
+        <div class="tab-panel" id="panel-zerotrust" role="tabpanel" aria-labelledby="tab-btn-zerotrust">
+          <div class="subbar">
+            <div class="zt-subbar-status">
+              <span class="zt-subbar-kicker">ZERO-TRUST PROVENANCE</span>
+              <span class="mono muted" id="zt-summary-meta">Awaiting bundle…</span>
+            </div>
+            <div class="subbar-actions">
+              <button type="button" class="btn-tiny" id="btn-copy-provenance">Copy JSON</button>
+              <button type="button" class="btn-tiny btn-zt-export" id="btn-export-provenance">Export Provenance JSON</button>
+            </div>
+          </div>
+          <div class="zerotrust-stage" id="zerotrust-stage"></div>
         </div>
 
         <!-- Tab Panel: Live Sandboxed Preview & Console -->

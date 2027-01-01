@@ -15,6 +15,15 @@ function escapeForStyleTag(css) {
   return String(css ?? '').replace(/<\/(style)/gi, '<\\/$1');
 }
 
+function escapeAttr(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Build an isolated HTML srcdoc document containing:
  * - Emitted CSS chunks injected into <style> tags
@@ -52,7 +61,7 @@ export function buildSandboxSrcdoc(bundleResult, runId) {
   // Async chunks generally have contenthash or feature names; we still keep ALL chunks in chunkRegistry
   // and intercept script injection / fetch / dynamic import()!
   const styleTags = cssOutputs
-    .map((f) => `<style data-veinpack-css="${f.path.replace(/"/g, '&quot;')}">\n${escapeForStyleTag(f.content)}\n</style>`)
+    .map((f) => `<style data-veinpack-css="${escapeAttr(f.path)}">\n${escapeForStyleTag(f.content)}\n</style>`)
     .join('\n');
 
   // Rewrite ES static/dynamic relative imports to virtual blob URLs if output uses native ESM import('./chunk.js')
@@ -64,6 +73,7 @@ export function buildSandboxSrcdoc(bundleResult, runId) {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; connect-src 'none'; img-src data: blob:;" />
   <style>
     :root { color-scheme: dark; }
     html, body {
@@ -88,7 +98,8 @@ export function buildSandboxSrcdoc(bundleResult, runId) {
   <script>
     (function () {
       const RUN_ID = ${Number(runId)};
-      const CHUNKS = ${registryJson};
+      const CHUNKS = Object.assign(Object.create(null), ${registryJson});
+      const hasOwn = Object.prototype.hasOwnProperty;
       const BOOT_PATHS = ${bootPathsJson};
       const NON_ENTRY_PATHS = ${nonEntryPathsJson};
       const startTime = performance.now();
@@ -140,9 +151,9 @@ export function buildSandboxSrcdoc(bundleResult, runId) {
       function lookupVirtualChunk(url) {
         if (!url) return null;
         const clean = String(url).replace(/^https?:\\/\\/[^/]+/, '').replace(/^\\.\\//, '').replace(/^\\//, '');
-        if (clean in CHUNKS) return CHUNKS[clean];
+        if (hasOwn.call(CHUNKS, clean)) return CHUNKS[clean];
         const base = clean.includes('/') ? clean.slice(clean.lastIndexOf('/') + 1) : clean;
-        if (base in CHUNKS) return CHUNKS[base];
+        if (hasOwn.call(CHUNKS, base)) return CHUNKS[base];
         return null;
       }
 
@@ -177,16 +188,14 @@ export function buildSandboxSrcdoc(bundleResult, runId) {
         return interceptScriptNode(node, () => origInsertBefore.call(this, node, ref));
       };
 
-      // Intercept fetch() for virtual emitted assets/chunks
-      const origFetch = window.fetch ? window.fetch.bind(window) : null;
-      window.fetch = function (input, init) {
+      // Intercept fetch() for virtual emitted assets/chunks — strictly block outbound network
+      window.fetch = function (input) {
         const url = typeof input === 'string' ? input : (input && input.url);
         const code = lookupVirtualChunk(url);
         if (code !== null) {
           return Promise.resolve(new Response(code, { status: 200, headers: { 'Content-Type': 'application/javascript' } }));
         }
-        if (origFetch) return origFetch(input, init);
-        return Promise.reject(new Error('Network disabled in sandbox: ' + url));
+        return Promise.reject(new Error('Outbound network disabled in sandbox: ' + url));
       };
 
       // Expose virtual chunk table for __vp_load__ runtimes if checked
@@ -201,7 +210,7 @@ export function buildSandboxSrcdoc(bundleResult, runId) {
         // Rewrite static & dynamic relative imports pointing to emitted virtual chunks
         code = code.replace(/(from\\s*|import\\s*\\(\\s*|import\\s+)(['"])(\\.\\/?[^'"]+\\.m?js)\\2/g, (full, prefix, q, rel) => {
           const target = rel.replace(/^\\.\\//, '').replace(/^\\//, '');
-          if (target in CHUNKS) {
+          if (hasOwn.call(CHUNKS, target)) {
             return prefix + q + toBlobUrl(target) + q;
           }
           return full;
@@ -268,13 +277,25 @@ export class SandboxRunner {
     this.onLog = onLog;
     this.onDone = onDone;
     this.activeRunId = 0;
+    this.pendingExec = null;
     this.logs = [];
     this.lastDone = null;
 
     window.addEventListener('message', (ev) => {
       if (ev.source !== this.iframeEl.contentWindow) return;
       const msg = ev.data;
-      if (!msg || msg.type !== 'vp-sandbox' || msg.runId !== this.activeRunId) return;
+      if (!msg) return;
+
+      if (msg.type === 'vp-sandbox-ready' && msg.runId === this.activeRunId && this.pendingExec) {
+        const payload = this.pendingExec;
+        this.pendingExec = null;
+        try {
+          this.iframeEl.contentWindow.postMessage(payload, '*');
+        } catch (_) {}
+        return;
+      }
+
+      if (msg.type !== 'vp-sandbox' || msg.runId !== this.activeRunId) return;
 
       if (msg.kind === 'console') {
         this.logs.push(msg.payload);
@@ -287,12 +308,46 @@ export class SandboxRunner {
   }
 
   run(bundleResult) {
-    this.activeRunId = nextRunId++;
+    const runId = nextRunId++;
+    this.activeRunId = runId;
     this.logs = [];
     this.lastDone = null;
-    const html = buildSandboxSrcdoc(bundleResult, this.activeRunId);
-    this.iframeEl.srcdoc = html;
-    return this.activeRunId;
+
+    const jsOutputs = bundleResult?.jsOutputs || [];
+    const cssOutputs = (bundleResult?.cssOutputs || []).map((f) => ({
+      path: f.path,
+      content: f.content || ''
+    }));
+
+    let bootChunks = jsOutputs.filter((f) => f.isEntry);
+    if (bootChunks.length === 0 && jsOutputs.length > 0) {
+      const main = jsOutputs.find((f) => /(^|\/)main(\.[^/]+)?\.js$/.test(f.path)) || jsOutputs[0];
+      bootChunks = [main];
+    }
+
+    const chunkRegistry = {};
+    for (const file of jsOutputs) {
+      const clean = file.path.replace(/^\.?\//, '');
+      const base = clean.includes('/') ? clean.slice(clean.lastIndexOf('/') + 1) : clean;
+      chunkRegistry[clean] = file.content || '';
+      chunkRegistry[`./${clean}`] = file.content || '';
+      chunkRegistry[`/${clean}`] = file.content || '';
+      chunkRegistry[base] = file.content || '';
+    }
+
+    this.pendingExec = {
+      type: 'vp-sandbox-exec',
+      runId,
+      chunkRegistry,
+      bootPaths: bootChunks.map((f) => f.path.replace(/^\.?\//, '')),
+      cssOutputs
+    };
+
+    // Load dedicated isolated sandbox frame (opaque null origin under sandbox="allow-scripts",
+    // independent strict CSP so host index.html never needs 'unsafe-inline' or 'unsafe-eval'!)
+    this.iframeEl.removeAttribute('srcdoc');
+    this.iframeEl.src = `sandbox-frame.html?run=${runId}`;
+    return runId;
   }
 
   clear() {

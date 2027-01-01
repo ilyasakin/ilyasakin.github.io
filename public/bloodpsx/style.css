@@ -12,7 +12,7 @@
   --muted: #8a94a6;
   --dim: #5e6778;
 
-  /* Iconic PS1 symbol palette */
+  /* PS1 button symbol palette */
   --psx-triangle: #3cd6a5;
   --psx-circle: #ef5f70;
   --psx-cross: #58a6ff;
@@ -419,7 +419,7 @@ body {
   height: 100vh;
 }
 
-/* Authentic PS1 CRT Display Aspect Ratio: stretch non-square modes (e.g. 320x448, 640x240) to 4:3 */
+/* PS1 4:3 display aspect ratio: scale non-square modes (e.g. 320x448, 640x240) to 4:3 */
 #psx-canvas {
   position: absolute;
   inset: 0;

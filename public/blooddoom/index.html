@@ -4,18 +4,18 @@
   <base href="/blooddoom/" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)</title>
-  <meta name="description" content="A playable pure-Blood (caps: [], zero unsafe) DOOM .wad engine running in zero-import WebAssembly with real BSP traversal, textured walls/flats/sprites, .MUS/MIDI music, DMX SFX, and Native == Wasm deterministic parity." />
+  <title>blooddoom — Pure Blood DOOM Engine (WebAssembly)</title>
+  <meta name="description" content="A pure-Blood (caps: [], 0 unsafe) DOOM .wad engine compiled to zero-import WebAssembly with BSP rendering, .MUS/MIDI music, spatial DMX SFX, and deterministic Native == Wasm parity." />
   <link rel="icon" type="image/png" href="./assets/blooddoom-icon.png" />
   <link rel="apple-touch-icon" href="./assets/blooddoom-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ilyasakin.dev/blooddoom/" />
-  <meta property="og:title" content="BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)" />
-  <meta property="og:description" content="Can Blood run DOOM? Play open-source Freedoom E1M1 or drop your own .WAD in a zero-import pure-Blood WebAssembly engine with real BSP, textures, .MUS audio, and 100% Native == Wasm parity." />
+  <meta property="og:title" content="blooddoom — Pure Blood DOOM Engine (WebAssembly)" />
+  <meta property="og:description" content="Play DOOM Shareware or open-source Freedoom in a pure-Blood (caps: [], 0 unsafe) zero-import WebAssembly engine with BSP rendering, .MUS/MIDI audio, and deterministic Native == Wasm parity." />
   <meta property="og:image" content="https://ilyasakin.dev/blooddoom/assets/blooddoom-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="BLOODDOOM — Pure Blood DOOM Engine (WebAssembly)" />
-  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) DOOM engine in zero-import WebAssembly. Play DOOM Shareware E1M1 live or drop your own IWAD/PWAD." />
+  <meta name="twitter:title" content="blooddoom — Pure Blood DOOM Engine (WebAssembly)" />
+  <meta name="twitter:description" content="Pure-Blood (caps: [], 0 unsafe) DOOM .wad engine in zero-import WebAssembly. Play DOOM Shareware, Freedoom, or your own .wad locally." />
   <meta name="twitter:image" content="https://ilyasakin.dev/blooddoom/assets/blooddoom-banner.png" />
   <style>
     :root {
@@ -1122,7 +1122,7 @@
       loadWadOrPwad(buf, file.name);
     });
 
-    // Deterministic 35 Hz DOOM simulation + silky native-refresh (or Uncapped) interpolated render loop
+    // Deterministic 35 Hz DOOM simulation + native-refresh (or Uncapped) interpolated render loop
     const TIC_MS = 1000 / 35;
     let lastTs = performance.now();
     let accumMs = 0;

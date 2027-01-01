@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; connect-src 'none'; img-src data: blob:;"
+  />
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      margin: 0;
+      padding: 14px;
+      width: 100%;
+      min-height: 100%;
+      background: #0b0b11;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+    }
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0b0b11; }
+    ::-webkit-scrollbar-thumb { background: #272736; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    (function () {
+      var hasOwn = Object.prototype.hasOwnProperty;
+      var activeRunId = 0;
+      var startTime = performance.now();
+      var CHUNKS = Object.create(null);
+
+      function send(kind, payload) {
+        try {
+          window.parent.postMessage({ type: 'vp-sandbox', runId: activeRunId, kind: kind, payload: payload }, '*');
+        } catch (_) {}
+      }
+
+      function serializeArg(arg) {
+        if (typeof arg === 'string') return arg;
+        if (arg instanceof Error) return arg.stack || arg.message || String(arg);
+        try { return JSON.stringify(arg); } catch (_) { return String(arg); }
+      }
+
+      ['log', 'info', 'warn', 'error'].forEach(function (level) {
+        var orig = console[level];
+        console[level] = function () {
+          var args = Array.prototype.slice.call(arguments);
+          send('console', {
+            level: level,
+            text: args.map(serializeArg).join(' '),
+            ms: +(performance.now() - startTime).toFixed(2)
+          });
+          if (orig) orig.apply(console, args);
+        };
+      });
+
+      window.addEventListener('error', function (ev) {
+        send('console', {
+          level: 'error',
+          text: ev.message || String(ev.error || 'Uncaught error'),
+          ms: +(performance.now() - startTime).toFixed(2)
+        });
+      });
+
+      window.addEventListener('unhandledrejection', function (ev) {
+        send('console', {
+          level: 'error',
+          text: 'UnhandledPromiseRejection: ' + serializeArg(ev.reason),
+          ms: +(performance.now() - startTime).toFixed(2)
+        });
+      });
+
+      function lookupVirtualChunk(url) {
+        if (!url) return null;
+        var clean = String(url).replace(/^https?:\/\/[^/]+/, '').replace(/^\.\//, '').replace(/^\//, '');
+        if (hasOwn.call(CHUNKS, clean)) return CHUNKS[clean];
+        var base = clean.includes('/') ? clean.slice(clean.lastIndexOf('/') + 1) : clean;
+        if (hasOwn.call(CHUNKS, base)) return CHUNKS[base];
+        return null;
+      }
+
+      // Intercept dynamic <script src="..."> injection for virtual async chunks
+      var origAppendChild = Node.prototype.appendChild;
+      var origInsertBefore = Node.prototype.insertBefore;
+      function interceptScriptNode(node, fallbackFn) {
+        if (node && node.tagName === 'SCRIPT' && node.getAttribute && node.getAttribute('src')) {
+          var src = node.getAttribute('src');
+          var code = lookupVirtualChunk(src);
+          if (code !== null) {
+            setTimeout(function () {
+              try {
+                (0, eval)(code);
+                if (typeof node.onload === 'function') node.onload(new Event('load'));
+                node.dispatchEvent(new Event('load'));
+              } catch (err) {
+                console.error('Chunk eval error (' + src + '):', err);
+                if (typeof node.onerror === 'function') node.onerror(err);
+              }
+            }, 0);
+            return node;
+          }
+        }
+        return fallbackFn();
+      }
+
+      Node.prototype.appendChild = function (node) {
+        return interceptScriptNode(node, function () { return origAppendChild.call(this, node); }.bind(this));
+      };
+      Node.prototype.insertBefore = function (node, ref) {
+        return interceptScriptNode(node, function () { return origInsertBefore.call(this, node, ref); }.bind(this));
+      };
+
+      // Strictly block all outbound network calls; serve only virtual emitted chunks
+      window.fetch = function (input) {
+        var url = typeof input === 'string' ? input : (input && input.url);
+        var code = lookupVirtualChunk(url);
+        if (code !== null) {
+          return Promise.resolve(new Response(code, { status: 200, headers: { 'Content-Type': 'application/javascript' } }));
+        }
+        return Promise.reject(new Error('Outbound network disabled in sandbox: ' + url));
+      };
+
+      var blobUrls = new Map();
+      function toBlobUrl(path) {
+        var clean = path.replace(/^\.\//, '').replace(/^\//, '');
+        if (blobUrls.has(clean)) return blobUrls.get(clean);
+        var code = hasOwn.call(CHUNKS, clean) ? CHUNKS[clean] : '';
+        code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.\/?[^'"]+\.m?js)\2/g, function (full, prefix, q, rel) {
+          var target = rel.replace(/^\.\//, '').replace(/^\//, '');
+          if (hasOwn.call(CHUNKS, target)) {
+            return prefix + q + toBlobUrl(target) + q;
+          }
+          return full;
+        });
+        var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        blobUrls.set(clean, url);
+        return url;
+      }
+
+      var executed = false;
+      window.addEventListener('message', function (ev) {
+        if (ev.source !== window.parent) return;
+        var msg = ev.data;
+        if (!msg || msg.type !== 'vp-sandbox-exec' || executed) return;
+        executed = true;
+        activeRunId = Number(msg.runId || 0);
+        startTime = performance.now();
+
+        var cssOutputs = Array.isArray(msg.cssOutputs) ? msg.cssOutputs : [];
+        for (var i = 0; i < cssOutputs.length; i++) {
+          var styleEl = document.createElement('style');
+          styleEl.setAttribute('data-veinpack-css', String(cssOutputs[i].path || ''));
+          styleEl.textContent = String(cssOutputs[i].content || '');
+          document.head.appendChild(styleEl);
+        }
+
+        CHUNKS = Object.assign(Object.create(null), msg.chunkRegistry || {});
+        window.__VEINPACK_VIRTUAL_CHUNKS__ = CHUNKS;
+        var bootPaths = Array.isArray(msg.bootPaths) ? msg.bootPaths : [];
+
+        (async function () {
+          try {
+            for (var b = 0; b < bootPaths.length; b++) {
+              var entryPath = bootPaths[b];
+              var code = hasOwn.call(CHUNKS, entryPath) ? CHUNKS[entryPath] : '';
+              var looksLikeEsm = /^\s*(import|export)\b/m.test(code) || /\bimport\s*\(\s*['"]\.\//.test(code);
+              var looksLikeCjs = !looksLikeEsm && /\b(?:module\.exports|exports\.)/.test(code);
+              if (looksLikeEsm) {
+                var url = toBlobUrl(entryPath);
+                await import(url);
+              } else if (looksLikeCjs) {
+                var cjsMod = { exports: {} };
+                var cjsFn = new Function('exports', 'module', 'require', code);
+                cjsFn(cjsMod.exports, cjsMod, function (id) {
+                  var chunkCode = lookupVirtualChunk(id);
+                  if (chunkCode !== null) {
+                    var sub = { exports: {} };
+                    new Function('exports', 'module', 'require', chunkCode)(sub.exports, sub, function () { return {}; });
+                    return sub.exports;
+                  }
+                  throw new Error('Dynamic require not supported in browser sandbox: ' + id);
+                });
+              } else {
+                (0, eval)(code);
+              }
+            }
+            setTimeout(function () {
+              var rootEl = document.getElementById('root');
+              send('done', {
+                elapsedMs: +(performance.now() - startTime).toFixed(2),
+                domText: rootEl ? rootEl.innerText.trim().slice(0, 600) : '',
+                domHtmlLen: rootEl ? rootEl.innerHTML.length : 0
+              });
+            }, 80);
+          } catch (err) {
+            console.error(err);
+            send('done', {
+              elapsedMs: +(performance.now() - startTime).toFixed(2),
+              error: err ? (err.message || String(err)) : 'Execution failed',
+              domText: ''
+            });
+          }
+        })();
+      });
+
+      var params = new URLSearchParams(window.location.search);
+      var initRunId = Number(params.get('run') || 0);
+      try {
+        window.parent.postMessage({ type: 'vp-sandbox-ready', runId: initRunId }, '*');
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>

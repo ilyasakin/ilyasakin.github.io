@@ -16,6 +16,20 @@ export async function sha256Hex(input) {
 }
 
 /**
+ * Compute CNSA 2.0 Post-Quantum SHA-384 Subresource Integrity ("sha384-<64-char-b64>").
+ */
+export async function sha384Sri(input) {
+  const bytes = typeof input === 'string' ? textEncoder.encode(input) : input;
+  const digest = await crypto.subtle.digest('SHA-384', bytes);
+  const digestBytes = new Uint8Array(digest);
+  let bin = '';
+  for (let i = 0; i < digestBytes.length; i++) {
+    bin += String.fromCharCode(digestBytes[i]);
+  }
+  return `sha384-${btoa(bin)}`;
+}
+
+/**
  * Compute real gzip byte length using the browser's built-in CompressionStream('gzip').
  */
 export async function gzipByteLength(input) {
@@ -49,6 +63,7 @@ export class VeinpackWasmBridge {
     this.exportsList = [];
     this.wasmBytes = 0;
     this.wasmSha256 = null;
+    this.wasmSri = null;
     this.abiVersion = null;
     this.engineVersion = null;
     this.loadTimeMs = 0;
@@ -59,8 +74,10 @@ export class VeinpackWasmBridge {
 
   /**
    * Fetch, compile, verify 0 imports, and instantiate web/veinpack.wasm.
+   * Enforces max binary size cap (<= 2 MiB) and optional pinned SHA-256 verification.
    */
-  async init(wasmUrl = 'veinpack.wasm') {
+  async init(wasmUrl = 'veinpack.wasm', expectedSha256 = null) {
+    const MAX_WASM_BYTES = 2 * 1024 * 1024;
     const t0 = performance.now();
     this.error = null;
     this.ready = false;
@@ -75,7 +92,16 @@ export class VeinpackWasmBridge {
     const buf = await resp.arrayBuffer();
     const rawBytes = new Uint8Array(buf);
     this.wasmBytes = rawBytes.byteLength;
+    if (this.wasmBytes === 0 || this.wasmBytes > MAX_WASM_BYTES) {
+      this.error = `SECURITY GATE FAILED: veinpack.wasm size ${this.wasmBytes} B exceeds safety cap (${MAX_WASM_BYTES} B)`;
+      throw new Error(this.error);
+    }
     this.wasmSha256 = await sha256Hex(rawBytes);
+    this.wasmSri = await sha384Sri(rawBytes);
+    if (expectedSha256 && this.wasmSha256.toLowerCase() !== String(expectedSha256).toLowerCase()) {
+      this.error = `SECURITY GATE FAILED: veinpack.wasm SHA-256 mismatch (expected ${expectedSha256}, got ${this.wasmSha256})`;
+      throw new Error(this.error);
+    }
 
     // Compile module and perform STRICT zero-import inspection before instantiation
     const mod = await WebAssembly.compile(rawBytes);
@@ -141,6 +167,7 @@ export class VeinpackWasmBridge {
       exportsList: this.exportsList,
       wasmBytes: this.wasmBytes,
       wasmSha256: this.wasmSha256,
+      wasmSri: this.wasmSri,
       abiVersion: this.abiVersion,
       engineVersion: this.engineVersion,
       loadTimeMs: this.loadTimeMs,
@@ -184,11 +211,14 @@ export class VeinpackWasmBridge {
       ...(options.define || {})
     };
 
+    const aotEnabled = options.aot !== undefined ? Boolean(options.aot) : (mode === 'production');
+
     const configObj = options.useNativeConfig
       ? {
           // Let veinpack auto-discover webpack/rspack/vite/rolldown/esbuild/bunfig config in VFS!
           ...(configFile ? { configFile } : {}),
-          ...(options.devtool !== undefined ? { devtool: options.devtool } : {})
+          ...(options.devtool !== undefined ? { devtool: options.devtool } : {}),
+          ...(options.aot === false ? { aot: false } : {})
         }
       : {
           ...(entryPath ? { entry: entryPath } : {}),
@@ -200,6 +230,7 @@ export class VeinpackWasmBridge {
           treeShake: Boolean(options.treeShake),
           scopeHoist: Boolean(options.scopeHoist),
           splitChunks: Boolean(options.splitChunks),
+          aot: mode === 'production' ? aotEnabled : false,
           publicPath: options.publicPath ?? '',
           outputFilename: options.outputFilename || '[name].js',
           chunkFilename: options.chunkFilename || '[name].[contenthash:8].js',

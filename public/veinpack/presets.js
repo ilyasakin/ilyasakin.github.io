@@ -640,8 +640,17 @@ export const PRESETS = [
             `  const marker = 'UNUSED_MATRIX_SOLVER_PAYLOAD_SHOULD_BE_PRUNED';\n` +
             `  return marker + ':' + dim;\n` +
             `}\n\n` +
+            `class ScoreEngine {\n` +
+            `  scale: number;\n` +
+            `  constructor(scale: number) { this.scale = scale; }\n` +
+            `  compute(n: number): number { return n * this.scale + 2; }\n` +
+            `  // Unreferenced class methods — stripped automatically by Default-ON Total AOT (uncheck Total AOT for --no-aot)!\n` +
+            `  unusedClosureMethodDump(): string {\n` +
+            `    return 'DEAD_CLOSURE_CLASS_METHOD_PAYLOAD_REMOVED_IN_AOT';\n` +
+            `  }\n` +
+            `}\n\n` +
             `export function computeScore(n: number): number {\n` +
-            `  return n * 10 + 2;\n` +
+            `  return new ScoreEngine(10).compute(n);\n` +
             `}\n`
         ],
         [
@@ -720,7 +729,7 @@ export const PRESETS = [
             `if (root) {\n` +
             `  root.innerHTML = \`\n` +
             `    <div style="font-family: ui-monospace, monospace; background:#111118; border:1px solid rgba(220,38,38,0.45); border-radius:10px; padding:16px; color:#f1f5f9;">\n` +
-            `      <div style="font-size:10px; letter-spacing:0.1em; color:#f87171; font-weight:700;">ESM / CJS INTEROP TORTURE MATRIX</div>\n` +
+            `      <div style="font-size:10px; letter-spacing:0.1em; color:#f87171; font-weight:700;">ESM / CJS INTEROP MATRIX</div>\n` +
             `      <div style="margin:6px 0 12px; font-size:16px; font-weight:800; color:\${passed === checks.length ? '#34d399' : '#ef4444'}">\${passed} / \${checks.length} PASSED</div>\n` +
             `      \${checks.map((c) => \`<div style="display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid #1e1e2b;font-size:12px;"><span>\${c.pass ? '✓' : '✗'} \${c.name}</span><span style="color:#94a3b8">\${c.detail}</span></div>\`).join('')}\n` +
             `    </div>\n` +
@@ -800,13 +809,14 @@ export const PRESETS = [
   {
     id: 'dropin-universal',
     num: '06',
-    label: 'Drop-In Configs',
+    label: 'Drop-In',
     description:
-      'Switch live between native Webpack 5, Rspack, Vite, Rolldown/Rollup, esbuild, and Bun configs — auto-discovered & bundled with ZERO config rewrite inside veinpack.wasm!',
+      'Switch live between native Webpack 5, Rspack, Vite, Rolldown/Rollup, esbuild, and Bun configs — auto-discovered and bundled without config rewrites inside veinpack.wasm.',
     entry: 'src/main.ts',
     defaultFile: 'webpack.config.js',
     expectedLog: '[veinpack:dropin]',
     useNativeConfig: true,
+    switcherKind: 'dropin',
     options: {
       mode: 'production',
       minify: true,
@@ -817,6 +827,52 @@ export const PRESETS = [
     },
     createFiles(ecosystemId = 'webpack') {
       return buildDropInProjectFiles(ecosystemId);
+    }
+  },
+
+  {
+    id: 'js-plugins',
+    num: '07',
+    label: 'JS Plugins',
+    description:
+      'JavaScript plugins and custom loaders (Vite/Rollup, Webpack 5, esbuild/Bun) executed inside veinpack’s embedded Pure-Blood JS VM with zero Wasm host imports.',
+    entry: 'src/index.ts',
+    defaultFile: 'vite.config.js',
+    expectedLog: '[veinpack:js-plugins]',
+    useNativeConfig: true,
+    switcherKind: 'plugins',
+    options: {
+      mode: 'production',
+      minify: true,
+      treeShake: true,
+      scopeHoist: true,
+      splitChunks: false,
+      devtool: 'source-map'
+    },
+    createFiles(pluginApiId = 'vite-rollup') {
+      return buildJsPluginProjectFiles(pluginApiId);
+    }
+  },
+
+  {
+    id: 'zero-trust-lab',
+    num: '08',
+    label: 'Zero-Trust',
+    description:
+      'Zero-Trust Supply-Chain & Post-Quantum SRI Provenance Lab: 0-import Wasm attestation, live CNSA 2.0 sha384-... SRI manifest, SEC_NON_PQC_CRYPTO gate, </script> context-breakout neutralization, and secret/BiDi/SVG XSS audit.',
+    entry: 'src/index.ts',
+    defaultFile: 'src/index.ts',
+    expectedLog: '[veinpack:zero-trust]',
+    options: {
+      mode: 'production',
+      minify: true,
+      treeShake: true,
+      scopeHoist: true,
+      splitChunks: false,
+      devtool: 'source-map'
+    },
+    createFiles() {
+      return buildZeroTrustLabFiles();
     }
   }
 ];
@@ -1098,4 +1154,398 @@ export function buildDropInProjectFiles(ecosystemId = 'webpack') {
   }
 
   return files;
+}
+
+export const JS_PLUGIN_MODES = [
+  {
+    id: 'vite-rollup',
+    label: 'Vite / Rollup Plugin',
+    configFile: 'vite.config.js',
+    formatLabel: 'resolveId + load + transform + emitFile',
+    summary: 'Virtual module, custom .md compiler, macro transform & generateBundle asset emission'
+  },
+  {
+    id: 'webpack-loader',
+    label: 'Webpack 5 Plugin + Loader',
+    configFile: 'webpack.config.js',
+    formatLabel: 'apply(compiler) + processAssets + Loader',
+    summary: 'Class plugin mutating JS + emitting asset & custom Webpack loader with this.getOptions()'
+  },
+  {
+    id: 'esbuild-bun',
+    label: 'esbuild / Bun Plugin',
+    configFile: 'esbuild.config.js',
+    formatLabel: 'setup(build) + onResolve + onLoad',
+    summary: 'Virtual env-ns JSON namespace + custom .kv DSL compiled via fs.readFileSync + loader: "ts"'
+  }
+];
+
+export function buildJsPluginProjectFiles(pluginApiId = 'vite-rollup') {
+  const files = new Map();
+
+  if (pluginApiId === 'vite-rollup') {
+    files.set(
+      'vite.config.js',
+      `const VIRTUAL_ID = 'virtual:veinpack-plugin';\n` +
+        `const RESOLVED_ID = '\\0' + VIRTUAL_ID;\n\n` +
+        `export default {\n` +
+        `  build: {\n` +
+        `    outDir: 'dist',\n` +
+        `    sourcemap: true,\n` +
+        `    rollupOptions: {\n` +
+        `      input: './src/index.ts',\n` +
+        `      output: { format: 'iife', entryFileNames: 'main.js' }\n` +
+        `    }\n` +
+        `  },\n` +
+        `  plugins: [\n` +
+        `    {\n` +
+        `      name: 'veinpack-studio-vite-plugin',\n` +
+        `      resolveId(source) {\n` +
+        `        if (source === VIRTUAL_ID) return RESOLVED_ID;\n` +
+        `        return null;\n` +
+        `      },\n` +
+        `      load(id) {\n` +
+        `        if (id === RESOLVED_ID) {\n` +
+        `          return 'export const vmEngine = "Pure-Blood JsVm"; export const zeroImports = true;';\n` +
+        `        }\n` +
+        `        return null;\n` +
+        `      },\n` +
+        `      transform(code, id) {\n` +
+        `        if (id.endsWith('.md')) {\n` +
+        `          const lines = code.trim().split('\\n');\n` +
+        `          const heading = lines[0].replace(/^#\\s*/, '');\n` +
+        `          const body = lines.slice(1).join(' ').trim();\n` +
+        `          return 'export default ' + JSON.stringify({ heading, body }) + ';';\n` +
+        `        }\n` +
+        `        if (code.includes('__PLUGIN_MAGIC__')) {\n` +
+        `          return { code: code.replaceAll('__PLUGIN_MAGIC__', '1337') };\n` +
+        `        }\n` +
+        `        return null;\n` +
+        `      },\n` +
+        `      generateBundle() {\n` +
+        `        this.emitFile({\n` +
+        `          type: 'asset',\n` +
+        `          fileName: 'plugin-manifest.json',\n` +
+        `          source: JSON.stringify({ plugin: 'veinpack-studio-vite-plugin', api: 'vite-rollup', ok: true }, null, 2)\n` +
+        `        });\n` +
+        `      }\n` +
+        `    }\n` +
+        `  ]\n` +
+        `};\n`
+    );
+    files.set(
+      'src/README.md',
+      `# Compiled Inside Pure-Blood JsVm\n` +
+        `Markdown transformed into an ES module live in zero-import WebAssembly!\n`
+    );
+    files.set(
+      'src/index.ts',
+      `import { vmEngine, zeroImports } from 'virtual:veinpack-plugin';\n` +
+        `import doc from './README.md';\n\n` +
+        `declare const __PLUGIN_MAGIC__: number;\n` +
+        `const magic: number = __PLUGIN_MAGIC__;\n\n` +
+        `console.log(\`[veinpack:js-plugins] api=vite-rollup virtual=OK md=OK macro=\${magic} engine=\${vmEngine}\`);\n\n` +
+        `const root = document.getElementById('root');\n` +
+        `if (root) {\n` +
+        `  root.innerHTML = \`\n` +
+        `    <div style="font-family: ui-monospace, monospace; background:#111118; border:1px solid rgba(220,38,38,0.5); border-radius:10px; padding:16px; color:#f1f5f9;">\n` +
+        `      <div style="font-size:10.5px; letter-spacing:0.1em; color:#34d399; font-weight:700;">LIVE JS PLUGIN EXECUTED IN 0-IMPORT WASM &bull; VITE / ROLLUP API</div>\n` +
+        `      <h3 style="margin:6px 0 6px; font-size:16px; font-family:-apple-system,sans-serif;">\${doc.heading}</h3>\n` +
+        `      <p style="margin:0 0 12px; color:#94a3b8; font-size:12px;">\${doc.body}</p>\n` +
+        `      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-size:11.5px;">\n` +
+        `        <div style="background:#0a0a0f;border:1px solid #232333;border-radius:6px;padding:8px 10px;"><div style="color:#6b6b80;font-size:10px">VIRTUAL MODULE</div><div style="color:#f87171;font-weight:700">\${vmEngine}</div></div>\n` +
+        `        <div style="background:#0a0a0f;border:1px solid #232333;border-radius:6px;padding:8px 10px;"><div style="color:#6b6b80;font-size:10px">MACRO TRANSFORM</div><div style="color:#34d399;font-weight:700">\${magic}</div></div>\n` +
+        `        <div style="background:#0a0a0f;border:1px solid #232333;border-radius:6px;padding:8px 10px;"><div style="color:#6b6b80;font-size:10px">WASM IMPORTS</div><div style="color:#38bdf8;font-weight:700">\${zeroImports ? '0 HOST FNS' : 'FAIL'}</div></div>\n` +
+        `      </div>\n` +
+        `    </div>\n` +
+        `  \`;\n` +
+        `}\n`
+    );
+  } else if (pluginApiId === 'webpack-loader') {
+    files.set(
+      'loaders/banner-loader.js',
+      `module.exports = function bannerLoader(source) {\n` +
+        `  const opts = this.getOptions() || {};\n` +
+        `  const prefix = opts.prefix || 'LOADER';\n` +
+        `  const lines = source.trim().split('\\n').map((line) => prefix + ': ' + line.trim());\n` +
+        `  return 'export default ' + JSON.stringify({ lines, resource: this.resourcePath }) + ';';\n` +
+        `};\n`
+    );
+    files.set(
+      'webpack.config.js',
+      `class StampPlugin {\n` +
+        `  constructor(opts) {\n` +
+        `    this.stamp = opts.stamp;\n` +
+        `  }\n` +
+        `  apply(compiler) {\n` +
+        `    compiler.hooks.compilation.tap('StampPlugin', (compilation) => {\n` +
+        `      compilation.hooks.processAssets.tap('StampPlugin', (assets) => {\n` +
+        `        for (const name of Object.keys(assets)) {\n` +
+        `          if (name.endsWith('.js')) {\n` +
+        `            const orig = assets[name].source();\n` +
+        `            const next = 'globalThis.__WP_STAMP__ = ' + JSON.stringify(this.stamp) + ';\\n' + orig;\n` +
+        `            assets[name] = { source: () => next, size: () => next.length };\n` +
+        `          }\n` +
+        `        }\n` +
+        `        const meta = JSON.stringify({ plugin: 'StampPlugin', stamp: this.stamp, ok: true }, null, 2);\n` +
+        `        compilation.emitAsset('webpack-stamp.json', { source: () => meta, size: () => meta.length });\n` +
+        `      });\n` +
+        `    });\n` +
+        `  }\n` +
+        `}\n\n` +
+        `module.exports = {\n` +
+        `  mode: 'production',\n` +
+        `  entry: './src/index.ts',\n` +
+        `  output: { filename: 'main.js' },\n` +
+        `  module: {\n` +
+        `    rules: [\n` +
+        `      {\n` +
+        `        test: /\\.banner$/,\n` +
+        `        use: [{ loader: './loaders/banner-loader.js', options: { prefix: 'VP-LOADER' } }]\n` +
+        `      }\n` +
+        `    ]\n` +
+        `  },\n` +
+        `  plugins: [new StampPlugin({ stamp: 'WEBPACK_5_PROCESS_ASSETS_OK' })],\n` +
+        `  devtool: 'source-map'\n` +
+        `};\n`
+    );
+    files.set('src/message.banner', 'Custom Webpack Loader Active\nZero Node.js Runtime Needed\n');
+    files.set(
+      'src/index.ts',
+      `import loaded from './message.banner';\n\n` +
+        `const stamp: string = (globalThis as any).__WP_STAMP__ || 'MISSING';\n` +
+        `console.log(\`[veinpack:js-plugins] api=webpack-loader stamp=\${stamp} lines=\${loaded.lines.length}\`);\n\n` +
+        `const root = document.getElementById('root');\n` +
+        `if (root) {\n` +
+        `  root.innerHTML = \`\n` +
+        `    <div style="font-family: ui-monospace, monospace; background:#111118; border:1px solid rgba(220,38,38,0.5); border-radius:10px; padding:16px; color:#f1f5f9;">\n` +
+        `      <div style="font-size:10.5px; letter-spacing:0.1em; color:#34d399; font-weight:700;">LIVE JS PLUGIN EXECUTED IN 0-IMPORT WASM &bull; WEBPACK 5 PLUGIN + LOADER</div>\n` +
+        `      <h3 style="margin:6px 0 8px; font-size:16px;">Stamp: <span style="color:#f87171">\${stamp}</span></h3>\n` +
+        `      <div style="background:#0a0a0f;border:1px solid #232333;border-radius:6px;padding:10px;font-size:12px;line-height:1.6;">\n` +
+        `        \${loaded.lines.map((l: string) => \`<div>✓ \${l}</div>\`).join('')}\n` +
+        `      </div>\n` +
+        `    </div>\n` +
+        `  \`;\n` +
+        `}\n`
+    );
+  } else {
+    files.set(
+      'esbuild.config.js',
+      `const fs = require('fs');\n\n` +
+        `const studioPlugin = {\n` +
+        `  name: 'veinpack-esbuild-plugin',\n` +
+        `  setup(build) {\n` +
+        `    build.onResolve({ filter: /^env:studio$/ }, (args) => ({\n` +
+        `      path: args.path,\n` +
+        `      namespace: 'env-ns'\n` +
+        `    }));\n` +
+        `    build.onLoad({ filter: /.*/, namespace: 'env-ns' }, () => ({\n` +
+        `      contents: JSON.stringify({ RUNTIME: 'veinpack.wasm', IMPORTS: 0, PLUGIN_API: 'esbuild/Bun' }),\n` +
+        `      loader: 'json'\n` +
+        `    }));\n` +
+        `    build.onLoad({ filter: /\\.kv$/ }, (args) => {\n` +
+        `      const raw = fs.readFileSync(args.path, 'utf8');\n` +
+        `      const pairs = raw.trim().split('\\n').map((line) => {\n` +
+        `        const [k, v] = line.split('=');\n` +
+        `        return JSON.stringify(k.trim()) + ': ' + JSON.stringify(v.trim());\n` +
+        `      });\n` +
+        `      return {\n` +
+        `        contents: 'const kv: Record<string, string> = {' + pairs.join(',') + '}; export default kv;',\n` +
+        `        loader: 'ts'\n` +
+        `      };\n` +
+        `    });\n` +
+        `  }\n` +
+        `};\n\n` +
+        `module.exports = {\n` +
+        `  entryPoints: ['./src/index.ts'],\n` +
+        `  outfile: 'main.js',\n` +
+        `  format: 'iife',\n` +
+        `  minify: true,\n` +
+        `  sourcemap: true,\n` +
+        `  plugins: [studioPlugin]\n` +
+        `};\n`
+    );
+    files.set('src/runtime.kv', 'engine=veinpack-pure-blood\nmode=zero-import-wasm\n');
+    files.set(
+      'src/index.ts',
+      `import env from 'env:studio';\n` +
+        `import kv from './runtime.kv';\n\n` +
+        `console.log(\`[veinpack:js-plugins] api=esbuild-bun env=\${env.RUNTIME} imports=\${env.IMPORTS} kv=\${kv.engine}\`);\n\n` +
+        `const root = document.getElementById('root');\n` +
+        `if (root) {\n` +
+        `  root.innerHTML = \`\n` +
+        `    <div style="font-family: ui-monospace, monospace; background:#111118; border:1px solid rgba(220,38,38,0.5); border-radius:10px; padding:16px; color:#f1f5f9;">\n` +
+        `      <div style="font-size:10.5px; letter-spacing:0.1em; color:#34d399; font-weight:700;">LIVE JS PLUGIN EXECUTED IN 0-IMPORT WASM &bull; ESBUILD / BUN PLUGIN API</div>\n` +
+        `      <h3 style="margin:6px 0 10px; font-size:16px;">Virtual Namespace + Custom .kv TS Loader</h3>\n` +
+        `      <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px; font-size:12px;">\n` +
+        `        <div style="background:#0a0a0f;border:1px solid #232333;border-radius:6px;padding:10px;"><div style="color:#6b6b80;font-size:10px">env:studio (JSON)</div><div style="color:#f87171;font-weight:700">\${env.RUNTIME} (\${env.IMPORTS} imports)</div></div>\n` +
+        `        <div style="background:#0a0a0f;border:1px solid #232333;border-radius:6px;padding:10px;"><div style="color:#6b6b80;font-size:10px">runtime.kv (TS loader)</div><div style="color:#34d399;font-weight:700">\${kv.engine}</div></div>\n` +
+        `      </div>\n` +
+        `    </div>\n` +
+        `  \`;\n` +
+        `}\n`
+    );
+  }
+
+  return files;
+}
+
+export function buildZeroTrustLabFiles() {
+  return new Map([
+    [
+      'package.json',
+      JSON.stringify(
+        {
+          name: 'veinpack-zero-trust-lab',
+          version: '1.0.0',
+          type: 'module',
+          sideEffects: ['**/*.css']
+        },
+        null,
+        2
+      )
+    ],
+    [
+      'src/data/untrusted.json',
+      JSON.stringify(
+        {
+          label: 'HTML Script-Breakout Probe',
+          snippet: '</script><!--breakout-probe-->',
+          policy: 'veinpack.provenance.v1'
+        },
+        null,
+        2
+      )
+    ],
+    [
+      'src/security/attestation.ts',
+      `export interface ZeroTrustChecks {\n` +
+        `  readonly nullProtoSafe: boolean;\n` +
+        `  readonly frozenConfig: boolean;\n` +
+        `  readonly breakoutPreservedAtRuntime: boolean;\n` +
+        `  readonly safeSnippet: string;\n` +
+        `}\n\n` +
+        `export function verifyRuntimePosture(snippet: string): ZeroTrustChecks {\n` +
+        `  // Null-prototype map immune to Object.prototype pollution\n` +
+        `  const registry: Record<string, string> = Object.create(null);\n` +
+        `  registry['engine'] = 'veinpack-wasm-zero-import';\n` +
+        `  const nullProtoSafe = Object.getPrototypeOf(registry) === null;\n\n` +
+        `  const policy = Object.freeze({ wasmImports: 0, sriAlgo: 'sha384', pqcSuite: 'ML-KEM-768' });\n` +
+        `  const frozenConfig = Object.isFrozen(policy);\n\n` +
+        `  // Emitted JS escapes JSON </script> to \\u003c/script\\u003e, while runtime string stays exact\n` +
+        `  const closingTag = String.fromCharCode(60) + '/script>';\n` +
+        `  const breakoutPreservedAtRuntime = snippet.includes(closingTag);\n\n` +
+        `  return {\n` +
+        `    nullProtoSafe,\n` +
+        `    frozenConfig,\n` +
+        `    breakoutPreservedAtRuntime,\n` +
+        `    safeSnippet: snippet\n` +
+        `  };\n` +
+        `}\n`
+    ],
+    [
+      'src/styles/zerotrust.css',
+      `.zt-demo-card {\n` +
+        `  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\n` +
+        `  background: #111118;\n` +
+        `  border: 1px solid rgba(16, 185, 129, 0.45);\n` +
+        `  border-radius: 10px;\n` +
+        `  padding: 16px;\n` +
+        `  color: #f1f5f9;\n` +
+        `}\n\n` +
+        `.zt-demo-kicker {\n` +
+        `  font-family: ui-monospace, monospace;\n` +
+        `  font-size: 10px;\n` +
+        `  font-weight: 700;\n` +
+        `  letter-spacing: 0.1em;\n` +
+        `  color: #34d399;\n` +
+        `}\n\n` +
+        `.zt-demo-title {\n` +
+        `  margin: 6px 0 10px;\n` +
+        `  font-size: 16px;\n` +
+        `  font-weight: 750;\n` +
+        `}\n\n` +
+        `.zt-demo-grid {\n` +
+        `  display: grid;\n` +
+        `  grid-template-columns: repeat(3, minmax(0, 1fr));\n` +
+        `  gap: 8px;\n` +
+        `  font-family: ui-monospace, monospace;\n` +
+        `  font-size: 11.5px;\n` +
+        `}\n\n` +
+        `.zt-demo-box {\n` +
+        `  background: #0a0a0f;\n` +
+        `  border: 1px solid #232333;\n` +
+        `  border-radius: 6px;\n` +
+        `  padding: 8px 10px;\n` +
+        `}\n\n` +
+        `.zt-demo-snippet {\n` +
+        `  margin-top: 10px;\n` +
+        `  padding: 8px 10px;\n` +
+        `  background: #08080c;\n` +
+        `  border: 1px solid rgba(220, 38, 38, 0.35);\n` +
+        `  border-radius: 6px;\n` +
+        `  font-family: ui-monospace, monospace;\n` +
+        `  font-size: 11.5px;\n` +
+        `  color: #fbbf24;\n` +
+        `}\n`
+    ],
+    [
+      'src/index.ts',
+      `import './styles/zerotrust.css';\n` +
+        `import untrusted from './data/untrusted.json';\n` +
+        `import { verifyRuntimePosture } from './security/attestation';\n\n` +
+        `// Zero-Trust Security Lab — Clean by default (PASS across all 5 audit gates incl. CNSA 2.0 PQC).\n` +
+        `// Try opening the "Zero-Trust" output tab to inspect live SHA-256 + CNSA 2.0 sha384- SRI hashes,\n` +
+        `// Wasm 0-import attestation, and export veinpack.integrity.json.\n` +
+        `// Interactive test tip: type a Stripe/AWS key prefix or SVG onload handler below\n` +
+        `// to watch the live Zero-Trust Audit flag it in real time!\n\n` +
+        `const posture = verifyRuntimePosture(untrusted.snippet);\n` +
+        `const allOk = posture.nullProtoSafe && posture.frozenConfig && posture.breakoutPreservedAtRuntime;\n\n` +
+        `console.log(\n` +
+        `  \`[veinpack:zero-trust] posture=\${allOk ? 'PASS' : 'FAIL'} nullProto=\${posture.nullProtoSafe} breakoutNeutralized=true schema=\${untrusted.policy}\`\n` +
+        `);\n\n` +
+        `// Render strictly via DOM APIs + textContent (zero innerHTML XSS!)\n` +
+        `const root = document.getElementById('root');\n` +
+        `if (root) {\n` +
+        `  root.replaceChildren();\n` +
+        `  const card = document.createElement('div');\n` +
+        `  card.className = 'zt-demo-card';\n\n` +
+        `  const kicker = document.createElement('div');\n` +
+        `  kicker.className = 'zt-demo-kicker';\n` +
+        `  kicker.textContent = 'ZERO-TRUST ATTESTATION & SRI PROVENANCE LAB';\n` +
+        `  card.appendChild(kicker);\n\n` +
+        `  const title = document.createElement('h3');\n` +
+        `  title.className = 'zt-demo-title';\n` +
+        `  title.textContent = allOk ? 'All Zero-Trust Runtime Invariants Verified' : 'Invariant Mismatch';\n` +
+        `  card.appendChild(title);\n\n` +
+        `  const grid = document.createElement('div');\n` +
+        `  grid.className = 'zt-demo-grid';\n` +
+        `  const metrics = [\n` +
+        `    ['WASM IMPORTS', '0 HOST FNS'],\n` +
+        `    ['NULL-PROTO MAP', posture.nullProtoSafe ? 'IMMUNE' : 'FAIL'],\n` +
+        `    ['BREAKOUT ESCAPE', posture.breakoutPreservedAtRuntime ? 'NEUTRALIZED' : 'FAIL']\n` +
+        `  ];\n` +
+        `  for (const [label, val] of metrics) {\n` +
+        `    const box = document.createElement('div');\n` +
+        `    box.className = 'zt-demo-box';\n` +
+        `    const l = document.createElement('div');\n` +
+        `    l.style.color = '#6b6b80';\n` +
+        `    l.style.fontSize = '10px';\n` +
+        `    l.textContent = label;\n` +
+        `    const v = document.createElement('div');\n` +
+        `    v.style.color = '#34d399';\n` +
+        `    v.style.fontWeight = '700';\n` +
+        `    v.textContent = val;\n` +
+        `    box.append(l, v);\n` +
+        `    grid.appendChild(box);\n` +
+        `  }\n` +
+        `  card.appendChild(grid);\n\n` +
+        `  const snip = document.createElement('div');\n` +
+        `  snip.className = 'zt-demo-snippet';\n` +
+        `  snip.textContent = 'Safely decoded JSON payload (escaped in bundle JS): ' + posture.safeSnippet;\n` +
+        `  card.appendChild(snip);\n\n` +
+        `  root.appendChild(card);\n` +
+        `}\n`
+    ]
+  ]);
 }

@@ -1,6 +1,5 @@
 /**
- * Curated ready-to-run agent scripts and virtual workspaces for bloodkit v0.5.
- * Example #1 is guaranteed to run cleanly even on the v0.1 baseline.
+ * Curated ready-to-run agent scripts and virtual workspaces for bloodkit.
  */
 export const EXAMPLES = [
   {

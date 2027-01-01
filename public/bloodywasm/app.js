@@ -2,7 +2,7 @@
  * bloodywasm Interactive Browser Wasm-in-Wasm Playground
  *
  * Self-contained zero-dependency ES module:
- *  - Loads ./bloodywasm.wasm (0 imports!) using the blood_alloc /
+ *  - Loads ./bloodywasm.wasm (0 imports) using the blood_alloc /
  *    bloodywasm_run_json / blood_free + dynamic output buffer resize protocol.
  *  - Embeds 5 built-in WebAssembly modules (Fibonacci, Factorial i64,
  *    Memory & Data, Traps & Safety, Virtual WASI Hello World).
@@ -710,7 +710,7 @@ function buildFactorialWasm() {
   });
 }
 
-const MEMORY_PAYLOAD = 'bloodywasm: zero-unsafe pure-Blood Wasm-in-Wasm!';
+const MEMORY_PAYLOAD = 'bloodywasm: zero-unsafe pure-Blood Wasm-in-Wasm';
 
 function buildMemoryDataWasm() {
   const payloadBytes = [...textEncoder.encode(MEMORY_PAYLOAD)];
@@ -823,7 +823,7 @@ function buildTrapsSafetyWasm() {
 }
 
 function buildWasiHelloWasm() {
-  const banner = [...textEncoder.encode('Hello from WASI-in-Wasm inside bloodywasm.wasm!\n')];
+  const banner = [...textEncoder.encode('Hello from WASI-in-Wasm inside bloodywasm.wasm.\n')];
   const argPrefix = [...textEncoder.encode('  argv: ')];
   const envPrefix = [...textEncoder.encode('  env:  ')];
   const nl = [...textEncoder.encode('\n')];
@@ -1034,7 +1034,7 @@ export const BUILTIN_PRESETS = [
     tag: 'WASI-in-Wasm',
     summary: 'fd_write + args + env + proc_exit in browser',
     description:
-      'Runs a real wasi_snapshot_preview1 guest inside bloodywasm.wasm using pure-Blood virtual WASI (fd_write, args_get, environ_get, proc_exit) with zero host syscalls. Edit argv/env below and re-run!',
+      'Runs a wasi_snapshot_preview1 guest inside bloodywasm.wasm using pure-Blood virtual WASI (fd_write, args_get, environ_get, proc_exit) with zero host syscalls. Edit argv/env below and re-run.',
     fileName: 'wasi_hello.wasm',
     bytes: buildWasiHelloWasm(),
     defaultExport: '_start',
@@ -1044,7 +1044,7 @@ export const BUILTIN_PRESETS = [
     defaultFuel: 1_000_000,
     wasi: {
       enabled: true,
-      args: ['wasi_hello.wasm', '--mode=inception', 'hello-bloodywasm'],
+      args: ['wasi_hello.wasm', '--mode=nested', 'hello-bloodywasm'],
       env: ['RUNTIME=bloodywasm', 'CAPABILITIES=caps:[]'],
       stdin: '',
     },
@@ -1623,7 +1623,7 @@ export function compareParity(v8Res, bloodyRes, wasiEnabled) {
     return { status: 'fuel-stop', label: 'Fuel Limit Hit · Native Unbounded' };
   }
   if (!v8Res.ok && !bloodyRes.ok) {
-    return { status: 'match', label: '100% Trap Parity' };
+    return { status: 'match', label: 'Trap Parity' };
   }
   if (v8Res.ok !== bloodyRes.ok) {
     return { status: 'mismatch', label: 'Parity Mismatch' };
@@ -1651,7 +1651,7 @@ export function compareParity(v8Res, bloodyRes, wasiEnabled) {
       return { status: 'mismatch', label: 'WASI Output Mismatch' };
     }
   }
-  return { status: 'match', label: '100% Exact Parity' };
+  return { status: 'match', label: 'Exact Parity' };
 }
 
 // ============================================================================
@@ -2296,7 +2296,7 @@ async function bootBrowserApp() {
       parityBadge.textContent = `✓ ${parity.label}`;
     } else if (parity.status === 'fuel-guard') {
       parityBadge.className = 'badge badge-fuel';
-      parityBadge.textContent = `⚡ ${parity.label}`;
+      parityBadge.textContent = parity.label;
     } else if (parity.status === 'fuel-stop' || parity.status === 'skipped' || parity.status === 'timeout') {
       parityBadge.className = 'badge badge-warn';
       parityBadge.textContent = parity.label;
@@ -2441,7 +2441,7 @@ async function bootBrowserApp() {
 
     renderBloodyResult(bloodyRes, maxSteps, wasiOpts);
 
-    // 2. If native browser Wasm already finished in parallel, render parity immediately!
+    // 2. If native browser Wasm already finished in parallel, render parity immediately
     if (v8Settled) {
       if (v8ResImmediate?.cancelled) return;
       renderNativeAndParity(v8ResImmediate, bloodyRes, wasiOpts);

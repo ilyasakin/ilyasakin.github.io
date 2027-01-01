@@ -4,18 +4,18 @@
   <base href="/bloodquake/" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>BLOODQUAKE — Pure Blood Quake 1 Engine (WebAssembly)</title>
-  <meta name="description" content="Playable pure-Blood (caps: [], zero unsafe) Quake 1 BSP29/MDL true-3D software engine running in zero-import WebAssembly with lightmaps, PVS, mouse-look, air-strafing, WebAudio PAK WAV SFX, and Native == Wasm deterministic parity." />
+  <title>bloodquake — Quake 1 Engine in Pure Blood (WebAssembly)</title>
+  <meta name="description" content="Quake 1 (.pak, BSP29, .mdl) 3D software engine written in pure Blood (caps: [], zero unsafe) and compiled to zero-import WebAssembly with deterministic Native == Wasm parity." />
   <link rel="icon" type="image/png" href="./assets/bloodquake-icon.png" />
   <link rel="apple-touch-icon" href="./assets/bloodquake-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ilyasakin.dev/bloodquake/" />
-  <meta property="og:title" content="BLOODQUAKE — Pure Blood Quake 1 Engine (WebAssembly)" />
-  <meta property="og:description" content="First DOOM. Now Quake. Play Quake 1 Shareware live in a pure-Blood (caps: [], zero unsafe) zero-import WebAssembly true-3D engine." />
+  <meta property="og:title" content="bloodquake — Quake 1 Engine in Pure Blood (WebAssembly)" />
+  <meta property="og:description" content="Quake 1 Shareware running in a pure-Blood (caps: [], zero unsafe) zero-import WebAssembly 3D software engine." />
   <meta property="og:image" content="https://ilyasakin.dev/bloodquake/assets/bloodquake-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="BLOODQUAKE — Pure Blood Quake 1 Engine (WebAssembly)" />
-  <meta name="twitter:description" content="Pure Blood (caps: [], zero unsafe) Quake 1 engine in zero-import WebAssembly. Play Shareware Quake live or drop your own pak0.pak." />
+  <meta name="twitter:title" content="bloodquake — Quake 1 Engine in Pure Blood (WebAssembly)" />
+  <meta name="twitter:description" content="Quake 1 (.pak / BSP29 / .mdl) software engine in pure Blood (caps: [], zero unsafe) and zero-import WebAssembly." />
   <meta name="twitter:image" content="https://ilyasakin.dev/bloodquake/assets/bloodquake-banner.png" />
   <style>
     :root {
@@ -353,14 +353,14 @@
   <div class="stage-wrap" id="stage">
     <canvas id="screen" width="320" height="200"></canvas>
     <div class="hud-pills">
-      <div class="pill" id="lock-pill">Click canvas for 3D Mouse Look (ESC pauses)</div>
-      <div class="pill audio" id="audio-pill">Click or press any key to unlock Quake Audio</div>
+      <div class="pill" id="lock-pill">Click canvas for mouse look (Esc pauses)</div>
+      <div class="pill audio" id="audio-pill">Click or press any key to enable audio</div>
     </div>
     <div class="pause-overlay" id="pause-overlay">
       <h2>PAUSED</h2>
-      <p>Click canvas or press ESC to resume</p>
+      <p>Click canvas or press Esc to resume</p>
     </div>
-    <div class="drop-overlay">Drop Quake 1 .PAK (pak0.pak) anywhere to load</div>
+    <div class="drop-overlay">Drop a Quake 1 pak0.pak file to load</div>
   </div>
 
   <div class="stats">
@@ -1041,8 +1041,8 @@
       pendingUnadjustedLock = false;
       const locked = document.pointerLockElement === canvas;
       lockPill.textContent = locked
-        ? '3D Mouse Look ACTIVE (ESC releases)'
-        : 'Click canvas for 3D Mouse Look (ESC pauses)';
+        ? 'Mouse look active (Esc releases)'
+        : 'Click canvas for mouse look (Esc pauses)';
       lockPill.classList.toggle('locked', locked);
       pendingYawMrad = 0;
       pendingPitchMrad = 0;

@@ -1,5 +1,5 @@
 /**
- * bloodywasm-optimizer — Obsidian & Crimson Drop-a-Wasm Web Studio
+ * bloodywasm-optimizer — Client-Side WebAssembly Optimizer Studio
  *
  * 100% client-side, zero-dependency, zero-upload browser studio powered by
  * `./bloodywasm-optimizer.wasm` (0 Wasm host imports).

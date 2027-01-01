@@ -4,12 +4,12 @@
   <base href="/bloodpsx/" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>bloodpsx — Pure Blood PlayStation 1 Emulator (WebAssembly)</title>
-  <meta name="description" content="A pure-Blood (caps: [], zero unsafe) PlayStation 1 (PSX) emulator compiling to zero-import WebAssembly with MIPS R3000A CPU, GTE 3D, software GPU, 24-channel ADPCM SPU, and live hardware inspector." />
+  <title>bloodpsx — PlayStation 1 Emulator (WebAssembly)</title>
+  <meta name="description" content="A deterministic PlayStation 1 (PSX) emulator written in pure Blood (caps: [], zero unsafe) compiling to zero-import WebAssembly with MIPS R3000A CPU, GTE, software GPU, 24-channel SPU, MDEC, CHD, DualShock, and Memory Cards." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ilyasakin.dev/bloodpsx/" />
-  <meta property="og:title" content="bloodpsx — Pure Blood PlayStation 1 Emulator" />
-  <meta property="og:description" content="PlayStation 1 emulator written in pure Blood (caps: [], zero unsafe) running in zero-import WebAssembly with GTE 3D, SPU 44.1 kHz audio, and live VRAM inspector." />
+  <meta property="og:title" content="bloodpsx — PlayStation 1 Emulator (WebAssembly)" />
+  <meta property="og:description" content="PlayStation 1 emulator written in pure Blood (caps: [], zero unsafe) running in zero-import WebAssembly with GTE, software GPU, 44.1 kHz SPU audio, MDEC, CHD, and hardware inspector." />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -22,14 +22,14 @@
         <span class="g-sqr">&#x25A1;</span>
       </div>
       <div class="brand-title">
-        <h1>BLOODPSX</h1>
-        <span class="brand-sub">Pure Blood PS1 &middot; caps: [] &middot; 0 Wasm Imports</span>
+        <h1>bloodpsx</h1>
+        <span class="brand-sub">Pure Blood PS1 &middot; caps: [] &middot; 0 Wasm imports</span>
       </div>
     </div>
 
     <div class="toolbar">
       <button id="btn-load-exe" class="btn primary" type="button" title="Load PS-X EXE or Disc (.exe, .bin, .cue, .iso, .chd)">Load EXE / Disc</button>
-      <button id="btn-load-bios" class="btn" type="button" title="Load optional 512 KB PS1 BIOS (.bin)">BIOS</button>
+      <button id="btn-load-bios" class="btn" type="button" title="Load optional 512 KiB PS1 BIOS (.bin)">BIOS</button>
       <button id="btn-demo" class="btn" type="button" title="Boot bundled 3D PSX homebrew demo">3D Demo</button>
 
       <span class="tool-sep" aria-hidden="true"></span>
@@ -77,7 +77,7 @@
 
           <div id="stage-banner" class="stage-banner">
             <div id="banner-text">Loading bloodpsx.wasm...</div>
-            <small id="banner-sub">Zero-import pure-Blood WebAssembly</small>
+            <small id="banner-sub">Pure Blood &middot; caps: [] &middot; 0 Wasm imports</small>
           </div>
 
           <div class="stage-toast">
@@ -164,7 +164,7 @@
         </div>
         <div class="mc-actions">
           <button id="btn-mc-import" class="mini-btn" type="button" title="Import 128 KiB .mcr/.mcd/.srm into selected slot">Import .mcr</button>
-          <button id="btn-mc-export" class="mini-btn" type="button" title="Export DuckStation-compatible 128 KiB .mcr">Export .mcr</button>
+          <button id="btn-mc-export" class="mini-btn" type="button" title="Export 128 KiB .mcr memory card">Export .mcr</button>
           <button id="btn-mc-format" class="mini-btn danger" type="button" title="Format selected Memory Card slot">Format</button>
         </div>
         <div id="mc-save-list" class="mc-save-list" aria-live="polite">
@@ -215,12 +215,12 @@
   </main>
 
   <footer class="footer-note">
-    Drag &amp; drop a PS1 <code>.exe</code>, <code>.chd</code>, <code>.bin</code>/<code>.cue</code>, <code>.iso</code>, <code>.mcr</code> Memory Card, or optional 512 KB BIOS anywhere &middot; Built in pure Blood (<code>caps: []</code>, zero <code>unsafe</code>)
+    Drag &amp; drop a PS1 <code>.exe</code>, <code>.chd</code>, <code>.bin</code>/<code>.cue</code>, <code>.iso</code>, <code>.mcr</code> Memory Card, or optional 512 KiB BIOS anywhere &middot; Pure Blood (<code>caps: []</code>, zero <code>unsafe</code>)
   </footer>
 
   <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
     <h2>Drop PS1 Image, BIOS, or Memory Card</h2>
-    <p>Supports PS-X <code>.exe</code>, disc <code>.chd</code> / <code>.bin</code> / <code>.cue</code> / <code>.iso</code>, 512 KB BIOS <code>.bin</code>, and 128 KB <code>.mcr</code> / <code>.mcd</code> / <code>.srm</code></p>
+    <p>Supports PS-X <code>.exe</code>, disc <code>.chd</code> / <code>.bin</code> / <code>.cue</code> / <code>.iso</code>, 512 KiB BIOS <code>.bin</code>, and 128 KiB <code>.mcr</code> / <code>.mcd</code> / <code>.srm</code></p>
   </div>
 
   <input id="file-media" class="sr-only" type="file" accept=".exe,.ps-exe,.bin,.iso,.img,.cue,.chd,.mcr,.mcd,.srm" multiple />
