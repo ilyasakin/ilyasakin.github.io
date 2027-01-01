@@ -298,6 +298,17 @@ code {
   border-color: var(--emerald-bright);
 }
 
+.btn-wire {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.btn-wire:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #fbbf24;
+}
+
 .btn-lg {
   padding: 10px 18px;
   font-size: 0.88rem;
@@ -384,6 +395,7 @@ code {
 /* Dropzone */
 .dropzone {
   position: relative;
+  flex: 1 1 auto;
   min-height: 176px;
   border-radius: var(--radius-sm);
   border: 1px dashed var(--border-strong);
@@ -549,6 +561,24 @@ code {
   border-color: var(--border-strong);
 }
 
+.toggle-chip-optin {
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
+.toggle-chip-optin:has(input:checked) {
+  border-color: rgba(245, 158, 11, 0.72);
+  background: rgba(245, 158, 11, 0.10);
+}
+
+.toggle-chip-optin input:checked + .chip-box {
+  background: var(--amber);
+  border-color: #fbbf24;
+}
+
+.toggle-chip-optin .chip-copy small {
+  color: #fbbf24;
+}
+
 .toggle-chip input {
   position: absolute;
   opacity: 0;
@@ -608,7 +638,7 @@ code {
 }
 
 .run-row .btn {
-  flex: 1 1 180px;
+  flex: 1 1 140px;
 }
 
 .error-box {
@@ -625,15 +655,15 @@ code {
 /* KPI Strip */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 13px 15px;
+  padding: 13px 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -642,6 +672,11 @@ code {
 .kpi-card.kpi-accent {
   border-color: var(--border-crimson);
   background: linear-gradient(180deg, rgba(220, 38, 38, 0.10) 0%, var(--surface) 100%);
+}
+
+.kpi-card.kpi-wire {
+  border-color: rgba(245, 158, 11, 0.34);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.08) 0%, var(--surface) 100%);
 }
 
 .kpi-label {

@@ -25,7 +25,7 @@
   <meta name="twitter:title" content="bloodywasm-optimizer — Pure-Blood Drop-a-Wasm Studio" />
   <meta
     name="twitter:description"
-    content="Drop any .wasm binary and optimize it in milliseconds right inside your browser — 0 Wasm host imports, 30.8× faster than Binaryen wasm-opt."
+    content="Drop any .wasm binary and optimize it in milliseconds right inside your browser — 0 Wasm host imports, 4.33× Auto-SIMD128 geomean, 9/9 raw sweep (-281.8 KB), -13.4% .bwasm Brotli-11 (-22.7% Gzip-9) smaller than Binaryen wasm-opt, 8.7× faster."
   />
   <meta name="twitter:image" content="https://ilyasakin.dev/bloodywasm-optimizer/assets/banner.png" />
 
@@ -48,7 +48,7 @@
         <div class="brand-copy">
           <div class="brand-title-row">
             <h1>bloodywasm<span>-optimizer</span></h1>
-            <span class="badge badge-version">v1.0.0</span>
+            <span class="badge badge-version">v2.0.0</span>
             <span
               id="imports-badge"
               class="badge badge-verified"
@@ -198,6 +198,44 @@
                 <small>Generate WAT diff preview</small>
               </span>
             </label>
+            <label class="toggle-chip">
+              <input id="flag-optimize-for-wire" type="checkbox" />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--optimize-for-wire</strong>
+                <small>4-gram TSP + wire layout</small>
+              </span>
+            </label>
+            <label class="toggle-chip">
+              <input id="flag-enable-tail-call" type="checkbox" />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--enable-tail-call</strong>
+                <small>Wasm 2.0 return_call</small>
+              </span>
+            </label>
+            <label
+              class="toggle-chip"
+              title="Opt-in WebAssembly Relaxed SIMD: fuses f32x4/f64x2 mul+add into relaxed_madd and safe LUTs into relaxed_swizzle"
+            >
+              <input id="flag-enable-relaxed-simd" type="checkbox" />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--enable-relaxed-simd</strong>
+                <small>Opt-in Relaxed SIMD FMA</small>
+              </span>
+            </label>
+            <label
+              class="toggle-chip toggle-chip-optin"
+              title="Opt-in aggressive speed mode: assumes traps never execute at runtime and strips trap-only guard branches"
+            >
+              <input id="flag-traps-never-happen" type="checkbox" />
+              <span class="chip-box"></span>
+              <span class="chip-copy">
+                <strong class="mono">--traps-never-happen</strong>
+                <small>Opt-in aggressive speed</small>
+              </span>
+            </label>
           </div>
         </div>
 
@@ -206,7 +244,16 @@
             Run Optimizer
           </button>
           <button id="btn-download" class="btn btn-emerald btn-lg" type="button" disabled>
-            Download Optimized .wasm ↓
+            Download .wasm ↓
+          </button>
+          <button
+            id="btn-download-bwasm"
+            class="btn btn-wire btn-lg"
+            type="button"
+            disabled
+            title="Download lossless BWASM v1 16-stream columnar wire container (unpack in ~2 KB pure JS)"
+          >
+            Download .bwasm ↓
           </button>
         </div>
 
@@ -235,6 +282,11 @@
         <span class="kpi-label" id="kpi-comp-label">Compressed (Gzip)</span>
         <span id="kpi-comp-pct" class="kpi-value mono">—</span>
         <span id="kpi-comp-sub" class="kpi-sub mono muted">—</span>
+      </div>
+      <div class="kpi-card kpi-wire">
+        <span class="kpi-label" id="kpi-wire-label">Columnar .bwasm Wire</span>
+        <span id="kpi-wire-pct" class="kpi-value mono">—</span>
+        <span id="kpi-wire-sub" class="kpi-sub mono muted">—</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">Execution &amp; Verify</span>
@@ -376,7 +428,7 @@
 
     <footer class="footer" style="flex-wrap:wrap;gap:8px 14px;">
       <span>
-        <strong>bloodywasm-optimizer</strong> v1.0.0 — Pure Blood (<code>caps: []</code>, 0 <code>unsafe</code>, 0 Wasm host imports)
+        <strong>bloodywasm-optimizer</strong> v2.0.0 — Pure Blood (<code>caps: []</code>, 0 <code>unsafe</code>, 0 Wasm host imports)
       </span>
       <span class="mono" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
         <strong>Install:</strong>

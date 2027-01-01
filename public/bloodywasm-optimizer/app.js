@@ -22,6 +22,10 @@ const FLAG_STRIP_PRODUCERS = 1 << 5;
 const FLAG_STRIP_TARGET_FEATURES = 1 << 6;
 const FLAG_EMIT_WAT = 1 << 7;
 const FLAG_KEEP_DEBUG = 1 << 8;
+const FLAG_OPTIMIZE_FOR_WIRE = 1 << 9;
+const FLAG_ENABLE_TAIL_CALL = 1 << 10;
+const FLAG_TRAPS_NEVER_HAPPEN = 1 << 11;
+const FLAG_ENABLE_RELAXED_SIMD = 1 << 13;
 
 const WASM_SECTION_NAMES = Object.freeze({
   0: 'Custom',
@@ -56,9 +60,14 @@ const el = {
   flagStripProducers: document.getElementById('flag-strip-producers'),
   flagStripTarget: document.getElementById('flag-strip-target'),
   flagEmitWat: document.getElementById('flag-emit-wat'),
+  flagOptimizeForWire: document.getElementById('flag-optimize-for-wire'),
+  flagEnableTailCall: document.getElementById('flag-enable-tail-call'),
+  flagEnableRelaxedSimd: document.getElementById('flag-enable-relaxed-simd'),
+  flagTrapsNeverHappen: document.getElementById('flag-traps-never-happen'),
   cliPreview: document.getElementById('cli-preview'),
   btnRun: document.getElementById('btn-run'),
   btnDownload: document.getElementById('btn-download'),
+  btnDownloadBwasm: document.getElementById('btn-download-bwasm'),
   errorBox: document.getElementById('error-box'),
 
   kpiOrigBytes: document.getElementById('kpi-orig-bytes'),
@@ -70,6 +79,9 @@ const el = {
   kpiCompLabel: document.getElementById('kpi-comp-label'),
   kpiCompPct: document.getElementById('kpi-comp-pct'),
   kpiCompSub: document.getElementById('kpi-comp-sub'),
+  kpiWireLabel: document.getElementById('kpi-wire-label'),
+  kpiWirePct: document.getElementById('kpi-wire-pct'),
+  kpiWireSub: document.getElementById('kpi-wire-sub'),
   kpiTime: document.getElementById('kpi-time'),
   kpiVerify: document.getElementById('kpi-verify'),
   metaShaOut: document.getElementById('meta-sha-out'),
@@ -110,6 +122,7 @@ const state = {
   inputName: '',
   inputBytes: null,
   outputBytes: null,
+  outputBwasmBytes: null,
   level: 'Oz',
   lastReportJson: '',
 };
@@ -440,6 +453,32 @@ function invokeOptimize(bytes, flags, emitWat) {
   }
 }
 
+function invokePackWire(bytes) {
+  if (typeof state.exports?.pack_wire_wasm !== 'function') return null;
+  let ptr = 0;
+  let trapped = false;
+  try {
+    ptr = wasmAlloc(bytes.byteLength);
+    if (ptr) new Uint8Array(state.exports.memory.buffer, ptr, bytes.byteLength).set(bytes);
+    const rc = Number(state.exports.pack_wire_wasm(state.handle, ptr, bytes.byteLength));
+    if (rc < 0) {
+      freeOutputBuf();
+      return null;
+    }
+    const outBytes = readOutputBytes(rc > 0 ? rc : undefined);
+    freeOutputBuf();
+    return outBytes;
+  } catch (err) {
+    if (err instanceof WebAssembly.RuntimeError) {
+      trapped = true;
+      instantiateOptimizer();
+    }
+    return null;
+  } finally {
+    if (!trapped && ptr) wasmDealloc(ptr, bytes.byteLength);
+  }
+}
+
 function invokeInspect(bytes, emitWat) {
   let ptr = 0;
   let trapped = false;
@@ -493,6 +532,10 @@ function getCurrentFlags() {
   if (el.flagStripProducers.checked) flags |= FLAG_STRIP_PRODUCERS;
   if (el.flagStripTarget.checked) flags |= FLAG_STRIP_TARGET_FEATURES;
   if (el.flagEmitWat.checked) flags |= FLAG_EMIT_WAT;
+  if (el.flagOptimizeForWire?.checked) flags |= FLAG_OPTIMIZE_FOR_WIRE;
+  if (el.flagEnableTailCall?.checked) flags |= FLAG_ENABLE_TAIL_CALL;
+  if (el.flagEnableRelaxedSimd?.checked) flags |= FLAG_ENABLE_RELAXED_SIMD;
+  if (el.flagTrapsNeverHappen?.checked) flags |= FLAG_TRAPS_NEVER_HAPPEN;
   return flags;
 }
 
@@ -503,6 +546,10 @@ function updateCliPreview() {
   if (el.flagStripProducers.checked) parts.push('--strip-producers');
   if (el.flagStripTarget.checked) parts.push('--strip-target-features');
   if (el.flagEmitWat.checked) parts.push('--emit-wat');
+  if (el.flagOptimizeForWire?.checked) parts.push('--optimize-for-wire');
+  if (el.flagEnableTailCall?.checked) parts.push('--enable-tail-call');
+  if (el.flagEnableRelaxedSimd?.checked) parts.push('--enable-relaxed-simd');
+  if (el.flagTrapsNeverHappen?.checked) parts.push('--traps-never-happen');
   if (state.inputName) parts.push(state.inputName);
   el.cliPreview.textContent = parts.join(' ');
 }
@@ -724,8 +771,12 @@ async function runOptimization() {
     const elapsedMs = performance.now() - t0;
 
     state.outputBytes = outBytes;
+    state.outputBwasmBytes = invokePackWire(outBytes);
     state.lastReportJson = reportText;
     el.btnDownload.disabled = outBytes.byteLength === 0;
+    if (el.btnDownloadBwasm) {
+      el.btnDownloadBwasm.disabled = !(state.outputBwasmBytes && state.outputBwasmBytes.byteLength > 0);
+    }
 
     let reportObj = null;
     if (reportText) {
@@ -786,13 +837,16 @@ async function runOptimization() {
     // Inspector & Raw JSON
     renderInspector(beforeInspect, afterInspect, reportText);
 
-    // Async telemetry: SHA-256 + real Gzip / Brotli compression savings
-    const [shaOut, origBr, optBr, origGz, optGz] = await Promise.all([
+    // Async telemetry: SHA-256 + real Gzip / Brotli compression savings (.wasm & .bwasm)
+    const bwasmBytes = state.outputBwasmBytes;
+    const [shaOut, origBr, optBr, origGz, optGz, wireBr, wireGz] = await Promise.all([
       sha256Hex(outBytes),
       compressSize(inputBytes, 'brotli'),
       compressSize(outBytes, 'brotli'),
       compressSize(inputBytes, 'gzip'),
       compressSize(outBytes, 'gzip'),
+      bwasmBytes ? compressSize(bwasmBytes, 'brotli') : Promise.resolve(null),
+      bwasmBytes ? compressSize(bwasmBytes, 'gzip') : Promise.resolve(null),
     ]);
 
     el.metaShaOut.textContent = `SHA-256: ${shaOut.slice(0, 16)}…`;
@@ -815,6 +869,31 @@ async function runOptimization() {
     } else {
       el.kpiCompPct.textContent = 'N/A';
       el.kpiCompSub.textContent = 'CompressionStream unavailable';
+    }
+
+    if (el.kpiWirePct && el.kpiWireSub) {
+      if (bwasmBytes && wireBr !== null && optBr !== null && optBr > 0) {
+        const wSaved = optBr - wireBr;
+        const wPct = (wSaved / optBr) * 100;
+        el.kpiWireLabel.textContent = '.bwasm Wire (Brotli)';
+        el.kpiWirePct.textContent = `${wSaved >= 0 ? '-' : '+'}${Math.abs(wPct).toFixed(2)}%`;
+        el.kpiWirePct.classList.toggle('is-positive', wSaved > 0);
+        el.kpiWireSub.textContent = `${fmtBytes(optBr)} → ${fmtBytes(wireBr)}`;
+      } else if (bwasmBytes && wireGz !== null && optGz !== null && optGz > 0) {
+        const wSaved = optGz - wireGz;
+        const wPct = (wSaved / optGz) * 100;
+        el.kpiWireLabel.textContent = '.bwasm Wire (Gzip)';
+        el.kpiWirePct.textContent = `${wSaved >= 0 ? '-' : '+'}${Math.abs(wPct).toFixed(2)}%`;
+        el.kpiWirePct.classList.toggle('is-positive', wSaved > 0);
+        el.kpiWireSub.textContent = `${fmtBytes(optGz)} → ${fmtBytes(wireGz)}`;
+      } else if (bwasmBytes) {
+        el.kpiWireLabel.textContent = 'Columnar .bwasm';
+        el.kpiWirePct.textContent = fmtBytes(bwasmBytes.byteLength);
+        el.kpiWireSub.textContent = 'BWASM v1 (16 streams)';
+      } else {
+        el.kpiWirePct.textContent = '—';
+        el.kpiWireSub.textContent = 'Unavailable';
+      }
     }
   } catch (err) {
     showError(err instanceof Error ? err.message : String(err));
@@ -859,8 +938,12 @@ function wireEvents() {
     el.flagStripProducers,
     el.flagStripTarget,
     el.flagEmitWat,
+    el.flagOptimizeForWire,
+    el.flagEnableTailCall,
+    el.flagEnableRelaxedSimd,
+    el.flagTrapsNeverHappen,
   ]) {
-    cb.addEventListener('change', () => {
+    cb?.addEventListener('change', () => {
       updateCliPreview();
       if (state.inputBytes) runOptimization();
     });
@@ -936,6 +1019,21 @@ function wireEvents() {
     const base = (state.inputName || 'module.wasm').replace(/\.wasm$/i, '');
     const outName = `${base}.${state.level.toLowerCase()}.wasm`;
     const blob = new Blob([state.outputBytes], { type: 'application/wasm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = outName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  });
+
+  el.btnDownloadBwasm?.addEventListener('click', () => {
+    if (!state.outputBwasmBytes) return;
+    const base = (state.inputName || 'module.wasm').replace(/\.wasm$/i, '');
+    const outName = `${base}.${state.level.toLowerCase()}.bwasm`;
+    const blob = new Blob([state.outputBwasmBytes], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
